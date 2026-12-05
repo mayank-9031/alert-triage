@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+
+# Secrets: never commit API keys
+.env
+.env.*
+!.env.example
+
+# Downloaded data (re-create with scripts/fetch_practice_apps.py)
+datasets/
+
+# Downloaded scanner binaries (re-create with scripts/install_scanners.sh)
+tools/
+
+# Scanner output (re-create with scripts/run_scanners.sh)
+scan-reports/
+
+# Local editor / tool settings
+.vscode/
+.idea/
+*.local.md
+
+# OS files
+.DS_Store
+Thumbs.db
