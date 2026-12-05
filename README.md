@@ -1,0 +1,74 @@
+# alert-triage
+
+> 🚧 Work in progress, built step by step. See the [progress log](#progress-log).
+
+Security scanners bury teams in alerts. The same bug gets reported by several tools, most alerts are false alarms, and real problems get lost in the noise. Scanners also miss whole classes of bugs, such as broken permission checks.
+
+**alert-triage** is a backend service that sits after the scanners:
+
+1. **Collects** reports from four open-source scanners (Bandit, Semgrep, Trivy, Grype).
+2. **Merges duplicates**, so one bug becomes one issue, even when tools use different names and line numbers.
+3. **Ranks** issues by real-world danger (for example, whether a package bug is being actively exploited).
+4. **Uses an LLM to label each issue** as `real`, `false alarm` or `needs a human`. The model must cite the exact code lines behind its verdict, and it can never delete an issue.
+5. **Detects permission bugs in Django REST Framework views** (IDOR), a class of bug these scanners usually miss. *(planned)*
+
+Every stage is measured against labeled data. The headline metric is **how often a real bug gets wrongly hidden**.
+
+## How it works (planned)
+
+```
+Your code
+  ├──► Bandit · Semgrep · Trivy · Grype ──┐
+  └──► permission-bug detector ───────────┤
+                                          ▼
+                       collect → normalize → merge duplicates
+                                          ▼
+                           enrich with exploit data + rank
+                                          ▼
+                     LLM triage: real / false alarm / needs a human
+                                          ▼
+                         short, ranked list of real issues
+```
+
+## Test data
+
+Accuracy is measured on [RealVuln](https://github.com/kolega-ai/Real-Vuln-Benchmark), an open benchmark of intentionally vulnerable apps. Each app comes with an answer key listing its real bugs and its "false alarm traps". The Python part alone has 66 apps and 2,182 labeled findings.
+
+## Quick start
+
+Requirements: Python 3.12+, [uv](https://docs.astral.sh/uv/), git, and bash (Git Bash on Windows).
+
+```bash
+uv sync                                         # install Bandit and Semgrep (pinned versions)
+bash scripts/install_scanners.sh                # download Trivy and Grype, verify checksums
+python scripts/fetch_practice_apps.py           # download answer keys and practice apps
+bash scripts/run_scanners.sh lets-be-bad-guys   # run all 4 scanners -> scan-reports/
+```
+
+## Project layout
+
+| Path | What's in it |
+|---|---|
+| `scripts/` | Install scanners, download practice apps, run scans |
+| `docs/decisions/` | Design decisions: the problem, the options, what was chosen and why |
+| `datasets/`, `tools/`, `scan-reports/` | Downloaded or generated locally; not committed |
+
+## Design decisions
+
+- [001: When are two alerts the same issue?](docs/decisions/001-when-are-two-alerts-the-same.md)
+
+## Supply-chain safety
+
+This is a security tool, so its own dependencies are handled carefully:
+
+- Python packages are pinned in `uv.lock` with hashes.
+- Scanner binaries are pinned to exact versions and checked against their SHA-256 checksums.
+- New releases get a few weeks' "cooldown" before adoption. Trivy's release pipeline was compromised in March 2026 ([GHSA-69fq-xp46-6x23](https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23)).
+
+## Progress log
+
+- **Week 1:** Picked the four scanners and the test data. Scripts to install pinned scanners, download practice apps and run scans. First finding: on two small practice apps, the scanners raised 35 code alerts, many of them duplicates or noise, while missing most of the bugs in the answer key. Package scanners Trivy and Grype reported the same 24 bugs under different ID systems (CVE vs GHSA). Decision 001 written.
+
+## License
+
+[MIT](LICENSE)
