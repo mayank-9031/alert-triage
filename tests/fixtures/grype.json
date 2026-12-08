@@ -1,0 +1,80 @@
+{
+  "matches": [
+    {
+      "vulnerability": {
+        "id": "GHSA-hmr4-m2h5-33qx",
+        "severity": "Critical",
+        "description": "SQL injection in Django.",
+        "cwes": [
+          {
+            "cve": "CVE-2020-7471",
+            "cwe": "CWE-89",
+            "source": "nvd@nist.gov",
+            "type": "Primary"
+          }
+        ],
+        "fix": {
+          "versions": [
+            "1.11.28"
+          ],
+          "state": "fixed"
+        }
+      },
+      "relatedVulnerabilities": [
+        {
+          "id": "CVE-2020-7471"
+        }
+      ],
+      "artifact": {
+        "name": "django",
+        "version": "1.9.6",
+        "type": "python",
+        "locations": [
+          {
+            "path": "/requirements.txt"
+          }
+        ]
+      }
+    },
+    {
+      "vulnerability": {
+        "id": "GHSA-mv8g-fhh6-6267",
+        "severity": "Critical",
+        "description": "Django user with hardcoded password created when running tests on Oracle.",
+        "cwes": [
+          {
+            "cve": "CVE-2016-9013",
+            "cwe": "CWE-798",
+            "source": "nvd@nist.gov",
+            "type": "Primary"
+          }
+        ],
+        "fix": {
+          "versions": [
+            "1.9.11"
+          ],
+          "state": "fixed"
+        }
+      },
+      "relatedVulnerabilities": [
+        {
+          "id": "CVE-2016-9013"
+        }
+      ],
+      "artifact": {
+        "name": "django",
+        "version": "1.9.6",
+        "type": "python",
+        "locations": [
+          {
+            "path": "/requirements.txt"
+          }
+        ]
+      }
+    }
+  ],
+  "descriptor": {
+    "name": "grype",
+    "version": "0.122.1"
+  }
+}

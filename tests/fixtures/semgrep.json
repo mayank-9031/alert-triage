@@ -1,0 +1,57 @@
+{
+  "version": "1.187.0",
+  "results": [
+    {
+      "check_id": "python.django.security.django-no-csrf-token.django-no-csrf-token",
+      "path": "datasets\\sources\\lets-be-bad-guys\\badguys\\templates\\vulnerable\\csrf\\gift_card.html",
+      "start": {
+        "line": 18,
+        "col": 1,
+        "offset": 542
+      },
+      "end": {
+        "line": 22,
+        "col": 8,
+        "offset": 795
+      },
+      "extra": {
+        "message": "Manually-created forms in django templates should specify a csrf_token to prevent CSRF attacks.",
+        "severity": "WARNING",
+        "metadata": {
+          "cwe": "CWE-352: Cross-Site Request Forgery (CSRF)",
+          "confidence": "MEDIUM",
+          "category": "security"
+        }
+      }
+    },
+    {
+      "check_id": "python.django.security.injection.code.user-exec-format-string.user-exec-format-string",
+      "path": "datasets\\sources\\lets-be-bad-guys\\badguys\\vulnerable\\views.py",
+      "start": {
+        "line": 68,
+        "col": 9,
+        "offset": 1965
+      },
+      "end": {
+        "line": 80,
+        "col": 17,
+        "offset": 2357
+      },
+      "extra": {
+        "message": "Found user data in a call to 'exec'. This is extremely dangerous because it can enable an attacker to execute arbitrary remote code on the system. Instead, refactor your code to not use 'eval' and instead use a safe library for the specific functionality you need.",
+        "severity": "WARNING",
+        "metadata": {
+          "cwe": [
+            "CWE-95: Improper Neutralization of Directives in Dynamically Evaluated Code ('Eval Injection')"
+          ],
+          "confidence": "MEDIUM",
+          "category": "security"
+        }
+      }
+    }
+  ],
+  "errors": [],
+  "paths": {
+    "scanned": []
+  }
+}

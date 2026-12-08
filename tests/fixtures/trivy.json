@@ -1,0 +1,44 @@
+{
+  "SchemaVersion": 2,
+  "Trivy": {
+    "Version": "0.76.2"
+  },
+  "ArtifactName": "datasets/sources/lets-be-bad-guys",
+  "Results": [
+    {
+      "Target": "requirements.txt",
+      "Class": "lang-pkgs",
+      "Type": "pip",
+      "Vulnerabilities": [
+        {
+          "VulnerabilityID": "CVE-2016-9013",
+          "VendorIDs": [
+            "GHSA-mv8g-fhh6-6267"
+          ],
+          "PkgName": "Django",
+          "InstalledVersion": "1.9.6",
+          "FixedVersion": "1.10.3, 1.9.11, 1.8.16",
+          "Severity": "CRITICAL",
+          "CweIDs": [
+            "CWE-798"
+          ],
+          "Title": "python-django: user with hardcoded password created when running tests on Oracle"
+        },
+        {
+          "VulnerabilityID": "CVE-2020-7471",
+          "VendorIDs": [
+            "GHSA-hmr4-m2h5-33qx"
+          ],
+          "PkgName": "Django",
+          "InstalledVersion": "1.9.6",
+          "FixedVersion": "1.11.28, 2.2.10, 3.0.3",
+          "Severity": "CRITICAL",
+          "CweIDs": [
+            "CWE-89"
+          ],
+          "Title": "django: potential SQL injection via StringAgg(delimiter)"
+        }
+      ]
+    }
+  ]
+}
