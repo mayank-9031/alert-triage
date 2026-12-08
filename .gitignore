@@ -6,11 +6,36 @@ __pycache__/
 .ruff_cache/
 .mypy_cache/
 *.egg-info/
+build/
+dist/
+.coverage
+.coverage.*
+htmlcov/
 
-# Secrets: never commit API keys
+# Secrets: passwords, API keys, certificates. Never commit these.
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+secrets/
+credentials*.json
+service-account*.json
+
+# Local overrides that may contain machine-specific settings or secrets
+compose.override.yaml
+compose.override.yml
+docker-compose.override.yml
+
+# Local databases, logs and dumps
+*.sqlite3
+*.db
+*.log
+*.dump
+*.sql.gz
 
 # Downloaded data (re-create with scripts/fetch_practice_apps.py)
 datasets/
@@ -29,3 +54,4 @@ scan-reports/
 # OS files
 .DS_Store
 Thumbs.db
+desktop.ini
