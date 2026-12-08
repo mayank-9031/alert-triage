@@ -50,6 +50,19 @@ uv run python -m alert_triage show scan-reports/lets-be-bad-guys --root datasets
 uv run pytest                                   # run the tests
 ```
 
+### Database and job queue
+
+Postgres (with pgvector) and Redis run in Docker. On Windows, Docker runs inside WSL2, so prefix the commands with `wsl`.
+
+```bash
+cp .env.example .env          # then set your own passwords in .env
+docker compose up -d --wait   # start both and wait until they're healthy
+docker compose ps             # status
+docker compose down           # stop (data is kept)
+```
+
+Postgres listens on `127.0.0.1:5433` (not 5432, to avoid clashing with a locally installed Postgres) and Redis on `127.0.0.1:6379`. Both are reachable from this computer only.
+
 ## Project layout
 
 | Path | What's in it |
@@ -58,6 +71,7 @@ uv run pytest                                   # run the tests
 | `src/alert_triage/parsers/` | One converter per scanner: report JSON → common `Finding` format |
 | `tests/` | Tests, with small real report samples in `tests/fixtures/` |
 | `scripts/` | Install scanners, download practice apps, run scans |
+| `compose.yaml` | Local Postgres and Redis |
 | `docs/decisions/` | Design decisions: the problem, the options, what was chosen and why |
 | `datasets/`, `tools/`, `scan-reports/` | Downloaded or generated locally; not committed |
 
@@ -72,6 +86,7 @@ This is a security tool, so its own dependencies are handled carefully:
 
 - Python packages are pinned in `uv.lock` with hashes.
 - Scanner binaries are pinned to exact versions and checked against their SHA-256 checksums.
+- Container images are pinned by digest, so a re-published tag can't change what runs.
 - New releases get a few weeks' "cooldown" before adoption. Trivy's release pipeline was compromised in March 2026 ([GHSA-69fq-xp46-6x23](https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23)).
 
 ## Progress log

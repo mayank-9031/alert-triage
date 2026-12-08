@@ -1,0 +1,60 @@
+# Local services: the database (Postgres + pgvector) and the job queue (Redis).
+#
+#   Start:  wsl docker compose up -d
+#   Status: wsl docker compose ps
+#   Stop:   wsl docker compose down        (data is kept in the volumes)
+#
+# Images are pinned by digest, so we always run the exact image we tested, even if
+# someone re-publishes the tag. Ports are bound to 127.0.0.1: reachable from this
+# computer only, never from the network.
+name: alert-triage
+
+services:
+  db:
+    # pgvector 0.8.7 on Postgres 18. (pgvector 1.0.0 was one day old when this was
+    # written; we wait a few weeks before adopting new releases.)
+    image: pgvector/pgvector:0.8.7-pg18@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-alert_triage}
+      POSTGRES_USER: ${POSTGRES_USER:-alert_triage}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (see .env.example)}
+    ports:
+      # 5433 on the host, because many machines already run a Postgres on 5432.
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    mem_limit: 512m
+    restart: unless-stopped
+
+  redis:
+    image: redis:8.8.5-alpine@sha256:32fb980644407920ae4a8879ae4a92146b118f8efe9f512647f6700bfca01ca4
+    # appendonly: jobs survive a restart.
+    # noeviction: when memory is full, refuse new writes instead of silently
+    # deleting queued jobs.
+    command:
+      - sh
+      - -c
+      - exec redis-server --appendonly yes --maxmemory 64mb --maxmemory-policy noeviction --requirepass "$$REDIS_PASSWORD"
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env (see .env.example)}
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    mem_limit: 128m
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:
