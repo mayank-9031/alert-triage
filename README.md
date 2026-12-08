@@ -43,12 +43,20 @@ uv sync                                         # install Bandit and Semgrep (pi
 bash scripts/install_scanners.sh                # download Trivy and Grype, verify checksums
 python scripts/fetch_practice_apps.py           # download answer keys and practice apps
 bash scripts/run_scanners.sh lets-be-bad-guys   # run all 4 scanners -> scan-reports/
+
+# convert the 4 reports into one common format and print them
+uv run python -m alert_triage show scan-reports/lets-be-bad-guys --root datasets/sources/lets-be-bad-guys
+
+uv run pytest                                   # run the tests
 ```
 
 ## Project layout
 
 | Path | What's in it |
 |---|---|
+| `src/alert_triage/` | The application code |
+| `src/alert_triage/parsers/` | One converter per scanner: report JSON → common `Finding` format |
+| `tests/` | Tests, with small real report samples in `tests/fixtures/` |
 | `scripts/` | Install scanners, download practice apps, run scans |
 | `docs/decisions/` | Design decisions: the problem, the options, what was chosen and why |
 | `datasets/`, `tools/`, `scan-reports/` | Downloaded or generated locally; not committed |
@@ -56,6 +64,7 @@ bash scripts/run_scanners.sh lets-be-bad-guys   # run all 4 scanners -> scan-rep
 ## Design decisions
 
 - [001: When are two alerts the same issue?](docs/decisions/001-when-are-two-alerts-the-same.md)
+- [002: One common format for all scanner alerts](docs/decisions/002-common-finding-format.md)
 
 ## Supply-chain safety
 
@@ -68,6 +77,7 @@ This is a security tool, so its own dependencies are handled carefully:
 ## Progress log
 
 - **Week 1:** Picked the four scanners and the test data. Scripts to install pinned scanners, download practice apps and run scans. First finding: on two small practice apps, the scanners raised 35 code alerts, many of them duplicates or noise, while missing most of the bugs in the answer key. Package scanners Trivy and Grype reported the same 24 bugs under different ID systems (CVE vs GHSA). Decision 001 written.
+- **Week 2:** A common `Finding` format and converters for all four scanners. Bug families fix tools disagreeing on CWE numbers, and alias IDs connect Trivy's CVEs to Grype's GHSA IDs: 49 package alerts turn out to be 24 different bugs. Decision 002 written.
 
 ## License
 
