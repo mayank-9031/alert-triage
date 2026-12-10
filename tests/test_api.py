@@ -81,6 +81,14 @@ def test_docs_page_shows_file_pickers_and_a_sensible_example():
     assert fields["project"]["examples"] == ["shop-app"]
 
 
+def test_docs_page_uses_a_pinned_swagger_ui_version(client):
+    page = client.get("/docs")
+    assert page.status_code == 200
+    assert "swagger-ui-dist@5.36.0/swagger-ui-bundle.js" in page.text
+    assert "swagger-ui-dist@5/" not in page.text  # never "the latest 5.x"
+    assert client.get("/redoc").status_code == 404
+
+
 def test_home_page_leads_to_the_docs(client):
     response = client.get("/", follow_redirects=False)
     assert response.status_code == 307
