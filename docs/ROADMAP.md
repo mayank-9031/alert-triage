@@ -106,6 +106,47 @@ Uploading the same reports again for the same project must not create a second s
 | 9 | LLM check for unclear views; detector output feeds the same pipeline; try on open-source DRF projects | Context selection, rules + LLM | Score table: scanners vs rules vs LLM vs both |
 | 10 | Grafana dashboard, deployment, GitHub Action, write-up | p50 / p95, explaining trade-offs | Live demo + write-up |
 
+## How each part will be measured
+
+| Part | Tested on | Main number | Also reported |
+|---|---|---|---|
+| Duplicate merging (week 3) | ~400 hand-labeled findings grouped into issues | Pairwise F1 vs exact matching | Wrong merges, reduction ratio, LLM calls per 1,000 findings |
+| LLM triage (weeks 5–6) | RealVuln + an OWASP Benchmark sample | **False-negative rate**: real bugs wrongly suppressed | False positives removed, `needs_human` rate, citation validity, cost per finding, p50/p95 latency, fallback rate |
+| Prompt-injection resistance (week 7) | 30–50 planted trick cases | How often the verdict flips | False alarms on harmless comments |
+| Ranking (week 5) | Invariant tests | 100% pass (e.g. an actively exploited issue always outranks the rest) | |
+| Permission-bug detector (weeks 8–9) | Own DRF test app (~10 planted bugs, ~20 safe views) + RealVuln Django apps | Bugs found / planted, vs the scanners | False alarms on safe views |
+
+Small test sets are reported with confidence intervals, not single percentages. Tuning happens only on a dev split, never on the test split. The rule for switching LLM models is written down **before** the results are seen.
+
+## Planned tech stack
+
+| Purpose | Choice | Status |
+|---|---|---|
+| API, validation | FastAPI, Pydantic | ✅ in use |
+| Database | PostgreSQL 18 + pgvector, SQLAlchemy, Alembic | ✅ in use |
+| Job queue | Redis 8 + Taskiq or arq | Step 4 |
+| Fuzzy matching | RapidFuzz + own union-find | Week 3 |
+| LLM, local | Ollama (small 3–4B models; the dev laptop has a 4 GB GPU) | Week 4 |
+| LLM, hosted | OpenRouter free tier first; paid models (e.g. Claude Haiku) later via the router | Week 4 |
+| LLM tracing | OpenTelemetry → Langfuse | Week 4 |
+| Exploit data | FIRST EPSS, CISA KEV, OSV | Week 5 |
+| Metrics, dashboard | Prometheus + Grafana | Week 10 |
+| CI | GitHub Actions, pre-commit, Ruff, gitleaks, Dependabot | ✅ in use |
+
+LiteLLM is deliberately not used as the router: its PyPI package was compromised in March 2026. A thin own adapter layer replaces it.
+
+## Decision records still to write
+
+| # | Topic | When |
+|---|---|---|
+| 005 | Background worker and safe re-uploads (queue library, at-least-once handling, idempotency) | Week 2 |
+| 006 | How duplicates are grouped (blocking keys, thresholds, union-find, chaining guard) | Week 3 |
+| 007 | LLM router: retries, fallbacks, rate limits, cache keys, cost ledger | Week 4 |
+| 008 | When rules decide and when the LLM decides; ranking order | Week 5 |
+| 009 | Model-swap rule, written before seeing results | Week 6 |
+| 010 | Prompt-injection defences | Week 7 |
+| 011 | How the permission-bug detector decides | Week 8 |
+
 ## Test data
 
 [RealVuln](https://github.com/kolega-ai/Real-Vuln-Benchmark), pinned to commit `d376b96b` (see `scripts/fetch_practice_apps.py`). The Python subset has 66 intentionally vulnerable apps with 2,182 labeled findings (1,899 real, 283 false-positive traps). Its Django apps also label IDOR / broken access control bugs and traps, which serves as outside test data for Part B.
