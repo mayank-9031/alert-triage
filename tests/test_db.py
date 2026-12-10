@@ -1,8 +1,7 @@
 """Database tests against a real Postgres.
 
-Each test run creates a fresh, throw-away database (alert_triage_test), builds it with
-the Alembic migrations, and drops it at the end. Skipped when Postgres isn't running,
-e.g. on a machine without Docker.
+They use the throw-away test database from conftest.py, built with the Alembic
+migrations. Skipped when Postgres isn't running, e.g. on a machine without Docker.
 """
 
 import hashlib
@@ -11,52 +10,19 @@ import uuid
 from pathlib import Path
 
 import pytest
-from alembic import command
 from alembic.autogenerate import compare_metadata
-from alembic.config import Config
 from alembic.migration import MigrationContext
-from sqlalchemy import create_engine, inspect, select, text
-from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy import inspect, select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from alert_triage.config import REPO_ROOT, get_settings
+from alert_triage.config import get_settings
 from alert_triage.db.models import Base, FindingRow, Report, Scan, ScanStatus
 from alert_triage.findings import Kind
 from alert_triage.parsers import parse_report
 
-TEST_DB = "alert_triage_test"
 FIXTURES = Path(__file__).parent / "fixtures"
 ROOT = "datasets/sources/lets-be-bad-guys"
-
-
-@pytest.fixture(scope="module")
-def engine():
-    settings = get_settings()
-    admin = create_engine(
-        settings.database_url(database="postgres"),
-        isolation_level="AUTOCOMMIT",
-        connect_args={"connect_timeout": 5},
-    )
-    try:
-        with admin.connect() as conn:
-            conn.execute(text(f'DROP DATABASE IF EXISTS "{TEST_DB}" WITH (FORCE)'))
-            conn.execute(text(f'CREATE DATABASE "{TEST_DB}"'))
-    except OperationalError:
-        admin.dispose()
-        pytest.skip("Postgres is not running (start it with: docker compose up -d)")
-
-    test_engine = create_engine(settings.database_url(database=TEST_DB))
-    alembic_cfg = Config(str(REPO_ROOT / "alembic.ini"))
-    with test_engine.begin() as conn:
-        alembic_cfg.attributes["connection"] = conn
-        command.upgrade(alembic_cfg, "head")
-
-    yield test_engine
-
-    test_engine.dispose()
-    with admin.connect() as conn:
-        conn.execute(text(f'DROP DATABASE IF EXISTS "{TEST_DB}" WITH (FORCE)'))
-    admin.dispose()
 
 
 @pytest.fixture
