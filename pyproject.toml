@@ -7,6 +7,10 @@ requires-python = ">=3.12"
 license = "MIT"
 dependencies = [
     "pydantic>=2.10",
+    "pydantic-settings>=2.7",
+    "sqlalchemy>=2.0.36",
+    "psycopg[binary]>=3.2",
+    "alembic>=1.14",
 ]
 
 [dependency-groups]
@@ -16,6 +20,11 @@ dev = [
     "bandit==1.9.4",
     "semgrep==1.187.0",
 ]
+
+[tool.uv]
+# Supply-chain "cooldown": never install a package version uploaded in the last
+# 14 days. Freshly published versions are where hijacked releases show up first.
+exclude-newer = "14 days"
 
 [build-system]
 requires = ["hatchling"]
