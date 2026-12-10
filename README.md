@@ -59,9 +59,12 @@ cp .env.example .env          # then set your own passwords in .env
 docker compose up -d --wait   # start both and wait until they're healthy
 docker compose ps             # status
 docker compose down           # stop (data is kept)
+uv run alembic upgrade head   # create or update the database tables
 ```
 
 Postgres listens on `127.0.0.1:5433` (not 5432, to avoid clashing with a locally installed Postgres) and Redis on `127.0.0.1:6379`. Both are reachable from this computer only.
+
+On Windows, add `instanceIdleTimeout=-1` under `[general]` in `%USERPROFILE%\.wslconfig`. Otherwise Windows stops WSL (and the database with it) shortly after the last terminal command, and connections start timing out. Run `wsl --shutdown` when you're done for the day.
 
 ## Project layout
 
@@ -72,6 +75,8 @@ Postgres listens on `127.0.0.1:5433` (not 5432, to avoid clashing with a locally
 | `tests/` | Tests, with small real report samples in `tests/fixtures/` |
 | `scripts/` | Install scanners, download practice apps, run scans |
 | `compose.yaml` | Local Postgres and Redis |
+| `src/alert_triage/db/` | Database tables (SQLAlchemy) |
+| `migrations/` | Database migrations (Alembic) |
 | `docs/decisions/` | Design decisions: the problem, the options, what was chosen and why |
 | `datasets/`, `tools/`, `scan-reports/` | Downloaded or generated locally; not committed |
 
@@ -79,12 +84,13 @@ Postgres listens on `127.0.0.1:5433` (not 5432, to avoid clashing with a locally
 
 - [001: When are two alerts the same issue?](docs/decisions/001-when-are-two-alerts-the-same.md)
 - [002: One common format for all scanner alerts](docs/decisions/002-common-finding-format.md)
+- [003: Database tables](docs/decisions/003-database-tables.md)
 
 ## Supply-chain safety
 
 This is a security tool, so its own dependencies are handled carefully:
 
-- Python packages are pinned in `uv.lock` with hashes.
+- Python packages are pinned in `uv.lock` with hashes, and uv refuses any version uploaded in the last 14 days (`exclude-newer`).
 - Scanner binaries are pinned to exact versions and checked against their SHA-256 checksums.
 - Container images are pinned by digest, so a re-published tag can't change what runs.
 - New releases get a few weeks' "cooldown" before adoption. Trivy's release pipeline was compromised in March 2026 ([GHSA-69fq-xp46-6x23](https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23)).
