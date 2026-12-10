@@ -1,0 +1,111 @@
+# Roadmap
+
+What this project is, what is done, and exactly what comes next. Keep this file up to date at the end of every step.
+
+- **Status date:** 2026-12-11
+- **Current position:** Week 2, steps 1–3 and project hygiene done. Next: **Week 2, step 4: the background worker.**
+
+## The goal
+
+Security scanners flood teams with alerts. The same bug is reported by several tools, most alerts are false alarms, and some important bugs (broken permission checks) are missed entirely.
+
+alert-triage is a backend service that sits after the scanners:
+
+1. **Collects** reports from four open-source scanners: Bandit and Semgrep (code), Trivy and Grype (packages).
+2. **Converts** them into one common `Finding` format.
+3. **Merges duplicates**: one bug becomes one issue.
+4. **Ranks** issues by real-world danger (actively exploited, exploit probability, severity).
+5. **Uses an LLM to label each issue** `real`, `false_positive` or `needs_human`, citing the exact code lines as evidence. The LLM can never delete an issue; at most it marks one "suppressed, pending review".
+6. **Part B, own detector:** finds permission bugs (IDOR / broken access control) in Django REST Framework views, a class of bug the scanners usually miss.
+
+Every stage is measured against labeled data. The headline metric is the **false-negative rate**: how often a real bug gets wrongly hidden.
+
+## Principles
+
+- Rules first, LLM only for what rules can't decide (cheaper, faster, explainable).
+- Measure everything against labeled data; write the model-swap rule before seeing results.
+- Free models first (Ollama locally, OpenRouter free tier), paid models later via a router.
+- Private code only ever goes to the local model.
+- Real bugs found in other people's projects are reported privately to their maintainers, never published.
+- Every standard engineering practice applies; see [CONTRIBUTING.md](../CONTRIBUTING.md).
+
+## Status
+
+| Week | Theme | Status |
+|---|---|---|
+| 1 | Explore scanners and test data; Decision 001 | ✅ Done |
+| 2 | Collect reports: common format, database, upload API, worker, safe re-uploads | 🔄 In progress |
+| 3 | Merge duplicates | Planned |
+| 4 | LLM connection layer (router) | Planned |
+| 5 | LLM checks + ranking | Planned |
+| 6 | Evaluation; **first version (v0.1)** | Planned |
+| 7 | Safety: prompt-injection tests, stable issue IDs, concurrency | Planned |
+| 8 | Part B detector, rules (no LLM) | Planned |
+| 9 | Part B detector, LLM + measurement | Planned |
+| 10 | Dashboard, deployment, write-up | Planned |
+
+There is no hard deadline; quality over speed.
+
+### Week 2 in detail
+
+| Step | What | Status | Commits / docs |
+|---|---|---|---|
+| Part 1 | Common `Finding` model, bug families, 4 report converters, CLI | ✅ | [Decision 002](decisions/002-common-finding-format.md) |
+| Step 1 | Postgres (pgvector) + Redis in Docker Compose | ✅ | `compose.yaml` |
+| Step 2 | Tables `scans`, `reports`, `findings`; Alembic migration 0001 | ✅ | [Decision 003](decisions/003-database-tables.md) |
+| Step 3 | Upload API: `POST /api/v1/scans`, `GET /api/v1/scans/{id}`, `/health` | ✅ | [Decision 004](decisions/004-upload-api.md) |
+| Hygiene | Ruff, pre-commit hooks (incl. gitleaks), GitHub Actions CI, Dependabot, pinned Swagger UI, handover docs | ✅ | `.pre-commit-config.yaml`, `.github/workflows/ci.yml` |
+| **Step 4** | **Background worker turns queued scans into findings** | ⏭️ Next | |
+| Step 5 | Safe re-uploads (idempotency) | Planned | |
+| Step 6 | Tests + Decision 005 (worker and idempotency) | Planned | |
+
+## Next step in detail: Week 2, step 4, the background worker
+
+**Goal:** an uploaded scan goes from `queued` to `done` (or `failed`) without anyone waiting, and its alerts appear in the `findings` table.
+
+**Behaviour:**
+
+1. `POST /api/v1/scans` stores the scan (already done) **and enqueues a job** with the scan ID on Redis.
+2. A worker process picks up the job:
+   - sets `status = processing`, `started_at = now()`; commits;
+   - loads each report's `content`, parses it with `alert_triage.parsers.parse_report(report, root=scan.root, tool=report.tool)`;
+   - inserts `FindingRow.from_finding(...)` rows in bulk with `ON CONFLICT (scan_id, fingerprint) DO NOTHING`, so a repeated job never duplicates rows;
+   - sets `finding_count`, `finished_at`, `status = done`; commits.
+   - On any error: `status = failed`, `error` = a short, safe message (no stack traces, no file contents), `finished_at` set.
+3. **At-least-once delivery:** queues can run a job twice. The job must be safe to repeat: it skips scans already `done`, and the unique constraint stops duplicate findings.
+4. **No database transaction stays open while doing slow work** (this matters later for LLM calls).
+5. **Recovery:** a scan stuck in `processing` (worker crashed) can be re-queued; decide and document the rule (e.g. older than N minutes).
+6. New endpoint: `GET /api/v1/scans/{id}/findings` with pagination (`limit` ≤ 500, keyset or offset) and simple filters (`tool`, `kind`, `family`).
+
+**Library choice:** Taskiq or arq on Redis (both asyncio-based, at-least-once). Pick one, record why in Decision 005. The Redis password comes from `.env` (`REDIS_PASSWORD`, see `src/alert_triage/config.py`). Respect the 14-day cooldown.
+
+**Tests:**
+
+- worker turns a queued scan into the expected number of findings (use the `tests/fixtures/*.json` reports);
+- running the same job twice leaves the database identical (replay test);
+- a broken report marks the scan `failed` with a safe message;
+- findings endpoint: pagination, filters, 404 for unknown scans;
+- an end-to-end test: upload → run worker → scan is `done`.
+
+**Done when:** all tests pass, CI is green, Decision 005 is written, the README shows how to start the worker, and a real upload of `scan-reports/lets-be-bad-guys/*.json` ends with `status: done` and `finding_count` filled.
+
+### Step 5: safe re-uploads
+
+Uploading the same reports again for the same project must not create a second scan full of duplicates. Options to evaluate in Decision 005: an `Idempotency-Key` request header, or matching on (project + set of report sha256 values). The replay test: the same upload twice leaves the database identical and returns the same scan ID.
+
+## Later weeks (plan)
+
+| Week | Build | Concepts to explain | Done when |
+|---|---|---|---|
+| 3 | Duplicate merging: blocking, pair scores (RapidFuzz, family, line distance), union-find; hand-labeled ~400 findings as ground truth; `issues` + `issue_members` tables | O(n²) vs blocking, union-find, the chaining problem (Decision 001 case D) | Pairwise precision / recall / F1 vs exact matching, on labeled data |
+| 4 | LLM router: Ollama + OpenRouter free, retries with jitter, circuit breaker, fallback, Redis token bucket + daily quota, response cache, per-call cost ledger, Langfuse tracing | Rate-limit algorithms, retry storms, cache keys | Fault-injection test: correct fallback, never pays twice for one call |
+| 5 | LLM decides borderline duplicate pairs; LLM triage (real / false_positive / needs_human + evidence lines, citations validated); EPSS / CISA KEV / OSV enrichment; ranking | Thresholds, precision vs recall, EPSS vs KEV | Ranking invariant tests pass |
+| 6 | Evaluation on RealVuln + OWASP Benchmark; baselines; review 100+ LLM answers by hand; CI eval gate; **v0.1** | False-negative rate, confidence intervals, never tune on test data | Results table in README |
+| 7 | Prompt-injection test cases, stable issue IDs across rescans, per-repo lock | Prompt injection, least privilege, race conditions | Attack success rate measured before/after |
+| 8 | DRF test app (~30 views, ~10 planted permission bugs, answer key written first); `ast` view extractor; rules | IDOR, DRF permissions internals | Scanner baseline measured on the test app |
+| 9 | LLM check for unclear views; detector output feeds the same pipeline; try on open-source DRF projects | Context selection, rules + LLM | Score table: scanners vs rules vs LLM vs both |
+| 10 | Grafana dashboard, deployment, GitHub Action, write-up | p50 / p95, explaining trade-offs | Live demo + write-up |
+
+## Test data
+
+[RealVuln](https://github.com/kolega-ai/Real-Vuln-Benchmark), pinned to commit `d376b96b` (see `scripts/fetch_practice_apps.py`). The Python subset has 66 intentionally vulnerable apps with 2,182 labeled findings (1,899 real, 283 false-positive traps). Its Django apps also label IDOR / broken access control bugs and traps, which serves as outside test data for Part B.

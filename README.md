@@ -1,6 +1,8 @@
 # alert-triage
 
-> 🚧 Work in progress, built step by step. See the [progress log](#progress-log).
+[![CI](https://github.com/mayank-9031/alert-triage/actions/workflows/ci.yml/badge.svg)](https://github.com/mayank-9031/alert-triage/actions/workflows/ci.yml)
+
+> 🚧 Work in progress, built step by step. See the [roadmap](docs/ROADMAP.md) and the [progress log](#progress-log).
 
 Security scanners bury teams in alerts. The same bug gets reported by several tools, most alerts are false alarms, and real problems get lost in the noise. Scanners also miss whole classes of bugs, such as broken permission checks.
 
@@ -36,11 +38,12 @@ Accuracy is measured on [RealVuln](https://github.com/kolega-ai/Real-Vuln-Benchm
 
 ## Quick start
 
-Requirements: Python 3.12+, [uv](https://docs.astral.sh/uv/), git, and bash (Git Bash on Windows).
+Requirements: Python 3.12+, [uv](https://docs.astral.sh/uv/), git, and bash (Git Bash on Windows). Full setup, daily commands and project rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ```bash
-uv sync                                         # install Bandit and Semgrep (pinned versions)
-bash scripts/install_scanners.sh                # download Trivy and Grype, verify checksums
+uv sync                                         # dependencies, incl. Bandit and Semgrep (pinned)
+uv run pre-commit install                       # run lint + secret checks before every commit
+bash scripts/install_scanners.sh                # Trivy, Grype and Gitleaks, checksum-verified
 python scripts/fetch_practice_apps.py           # download answer keys and practice apps
 bash scripts/run_scanners.sh lets-be-bad-guys   # run all 4 scanners -> scan-reports/
 
@@ -72,7 +75,7 @@ On Windows, add `instanceIdleTimeout=-1` under `[general]` in `%USERPROFILE%\.ws
 uv run uvicorn alert_triage.api.main:app --reload
 ```
 
-Open <http://127.0.0.1:8000> for the interactive docs, where you can upload reports from the browser. Or with curl:
+Open <http://127.0.0.1:8000> for the interactive docs (Swagger UI, pinned to an exact version), where you can upload reports from the browser. Or with curl:
 
 ```bash
 curl -F project=lets-be-bad-guys \
@@ -83,19 +86,27 @@ curl -F project=lets-be-bad-guys \
 
 The answer is `202 Accepted` with the new scan's ID and status `queued`.
 
+## Documentation
+
+- [docs/ROADMAP.md](docs/ROADMAP.md): goal, status, and the detailed plan for the next steps
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): data flow, code map and data model
+- [CONTRIBUTING.md](CONTRIBUTING.md): setup, commands and the rules every change follows
+- [docs/decisions/](docs/decisions/): why things are built the way they are
+
 ## Project layout
 
 | Path | What's in it |
 |---|---|
 | `src/alert_triage/` | The application code |
 | `src/alert_triage/parsers/` | One converter per scanner: report JSON → common `Finding` format |
-| `tests/` | Tests, with small real report samples in `tests/fixtures/` |
-| `scripts/` | Install scanners, download practice apps, run scans |
-| `compose.yaml` | Local Postgres and Redis |
 | `src/alert_triage/api/` | The web API (FastAPI) |
 | `src/alert_triage/db/` | Database tables (SQLAlchemy) |
 | `migrations/` | Database migrations (Alembic) |
-| `docs/decisions/` | Design decisions: the problem, the options, what was chosen and why |
+| `tests/` | Tests, with small real report samples in `tests/fixtures/` |
+| `scripts/` | Install scanners, download practice apps, run scans |
+| `compose.yaml` | Local Postgres and Redis |
+| `.github/` | CI workflow and Dependabot settings |
+| `docs/` | Roadmap, architecture and decision records |
 | `datasets/`, `tools/`, `scan-reports/` | Downloaded or generated locally; not committed |
 
 ## Design decisions
@@ -112,12 +123,14 @@ This is a security tool, so its own dependencies are handled carefully:
 - Python packages are pinned in `uv.lock` with hashes, and uv refuses any version uploaded in the last 14 days (`exclude-newer`).
 - Scanner binaries are pinned to exact versions and checked against their SHA-256 checksums.
 - Container images are pinned by digest, so a re-published tag can't change what runs.
+- GitHub Actions and pre-commit hooks are pinned to commit SHAs; the CI token is read-only.
+- Gitleaks scans every commit locally (pre-commit) and the full history in CI.
 - New releases get a few weeks' "cooldown" before adoption. Trivy's release pipeline was compromised in March 2026 ([GHSA-69fq-xp46-6x23](https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23)).
 
 ## Progress log
 
 - **Week 1:** Picked the four scanners and the test data. Scripts to install pinned scanners, download practice apps and run scans. First finding: on two small practice apps, the scanners raised 35 code alerts, many of them duplicates or noise, while missing most of the bugs in the answer key. Package scanners Trivy and Grype reported the same 24 bugs under different ID systems (CVE vs GHSA). Decision 001 written.
-- **Week 2:** A common `Finding` format and converters for all four scanners. Bug families fix tools disagreeing on CWE numbers, and alias IDs connect Trivy's CVEs to Grype's GHSA IDs: 49 package alerts turn out to be 24 different bugs. Decision 002 written.
+- **Week 2:** A common `Finding` format and converters for all four scanners. Bug families fix tools disagreeing on CWE numbers, and alias IDs connect Trivy's CVEs to Grype's GHSA IDs: 49 package alerts turn out to be 24 different bugs. Decision 002 written. Postgres and Redis in Docker; tables `scans`, `reports` and `findings` with Alembic migrations (Decision 003); an upload API that validates reports, stores them and answers `202` with a scan ID (Decision 004). Project hygiene: Ruff, pre-commit hooks, GitHub Actions CI with a real Postgres, Dependabot with a 14-day cooldown.
 
 ## License
 
