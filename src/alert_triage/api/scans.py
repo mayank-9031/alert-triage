@@ -47,17 +47,21 @@ def _read_limited(upload: UploadFile, name: str) -> bytes:
 
 def _check_report(content: bytes, name: str) -> str:
     """Make sure the file is a report we understand. Returns the scanner's name."""
+    # "from None": the client gets a clear message; the parser's internal error is not
+    # chained onto it, because it is expected and says nothing useful about our code.
     try:
         report = json.loads(content)
     except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{name}: not a valid JSON file")
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, f"{name}: not a valid JSON file"
+        ) from None
     try:
         return detect_tool(report)
     except UnknownReportError:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             f"{name}: not a Bandit, Semgrep, Trivy or Grype JSON report",
-        )
+        ) from None
 
 
 @router.post(
@@ -113,7 +117,9 @@ def create_scan(
     bad, nothing is stored.
     """
     if len(files) > MAX_FILES:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"at most {MAX_FILES} files per upload")
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, f"at most {MAX_FILES} files per upload"
+        )
 
     reports: list[Report] = []
     seen: set[str] = set()
@@ -123,10 +129,14 @@ def create_scan(
         tool = _check_report(content, name)
         digest = hashlib.sha256(content).hexdigest()
         if digest in seen:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{name}: the same file was attached twice")
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT, f"{name}: the same file was attached twice"
+            )
         seen.add(digest)
         reports.append(
-            Report(filename=name, tool=tool, sha256=digest, size_bytes=len(content), content=content)
+            Report(
+                filename=name, tool=tool, sha256=digest, size_bytes=len(content), content=content
+            )
         )
 
     scan = Scan(project=project, root=root, reports=reports)

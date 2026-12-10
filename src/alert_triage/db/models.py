@@ -139,7 +139,9 @@ class FindingRow(Base):
     package_version: Mapped[str | None] = mapped_column(String(100))
     package_ecosystem: Mapped[str | None] = mapped_column(String(30))
     vuln_id: Mapped[str | None] = mapped_column(String(100))
-    aliases: Mapped[list[str]] = mapped_column(ARRAY(String(100)), default=list, server_default="{}")
+    aliases: Mapped[list[str]] = mapped_column(
+        ARRAY(String(100)), default=list, server_default="{}"
+    )
     fixed_versions: Mapped[list[str]] = mapped_column(
         ARRAY(String(100)), default=list, server_default="{}"
     )
@@ -157,7 +159,8 @@ class FindingRow(Base):
             name="confidence_valid",
         ),
         CheckConstraint(
-            "kind <> 'code' OR (file_path IS NOT NULL AND start_line >= 1 AND end_line >= start_line)",
+            "kind <> 'code' OR "
+            "(file_path IS NOT NULL AND start_line >= 1 AND end_line >= start_line)",
             name="code_has_location",
         ),
         CheckConstraint(

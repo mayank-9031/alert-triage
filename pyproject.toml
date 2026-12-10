@@ -19,6 +19,8 @@ dependencies = [
 [dependency-groups]
 dev = [
     "pytest>=8.3",
+    "ruff>=0.8",  # linter and formatter
+    "pre-commit>=4.0",  # runs checks automatically before every commit
     # FastAPI's test client. Starlette 1.x imports httpx2 first and marks plain httpx as
     # deprecated. Verified: published from github.com/pydantic/httpx2 (PyPI trusted publishing).
     "httpx2>=2.16",
@@ -41,3 +43,27 @@ packages = ["src/alert_triage"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Warnings about outdated code are errors: fix them, don't ignore them.
+filterwarnings = ["error::DeprecationWarning"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["datasets", "tools", "scan-reports"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",  # pycodestyle: basic style
+    "F",       # pyflakes: unused imports, undefined names
+    "I",       # isort: import order
+    "B",       # bugbear: likely bugs
+    "UP",      # pyupgrade: modern Python syntax
+    "S",       # bandit rules: security problems
+    "SIM",     # simplifications
+    "RUF",     # Ruff's own checks
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests use assert on purpose, and build throw-away database names into SQL.
+"tests/**" = ["S101", "S608"]
+"migrations/**" = ["E501"]

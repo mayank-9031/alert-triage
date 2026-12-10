@@ -12,6 +12,8 @@ Usage:
 """
 
 import json
+import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -27,14 +29,32 @@ REALVULN_COMMIT = "d376b96b64337de19e01e17a51ddb2f54814f432"
 
 DEFAULT_APPS = ["damn-vulnerable-flask-application", "lets-be-bad-guys"]
 
+# Repository URLs and commit IDs come from downloaded answer keys, so they are untrusted.
+# A value starting with "-" would be read by git as an option ("argument injection"),
+# so only plain GitHub URLs and full commit IDs are accepted.
+SAFE_URL = re.compile(r"^https://github\.com/[\w.-]+/[\w.-]+?(\.git)?$")
+SAFE_COMMIT = re.compile(r"^[0-9a-f]{40}$")
+SAFE_APP = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+
+GIT = shutil.which("git")
+
 
 def git(*args: str, cwd: Path | None = None) -> str:
-    result = subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True)
+    if GIT is None:
+        sys.exit("git is not installed or not on PATH")
+    # No shell, full path to git, and every untrusted value is checked before it gets here.
+    result = subprocess.run(  # noqa: S603
+        [GIT, *args], cwd=cwd, check=True, capture_output=True, text=True
+    )
     return result.stdout.strip()
 
 
 def checkout_commit(url: str, commit: str, dest: Path) -> None:
     """Get `url` at exactly `commit` into `dest`, downloading as little history as possible."""
+    if not SAFE_URL.match(url):
+        sys.exit(f"refusing unexpected repository URL: {url!r}")
+    if not SAFE_COMMIT.match(commit):
+        sys.exit(f"refusing unexpected commit ID: {commit!r}")
     if (dest / ".git").exists() and git("rev-parse", "HEAD", cwd=dest) == commit:
         print(f"  already at {commit[:8]}: {dest.relative_to(ROOT)}")
         return
@@ -51,6 +71,8 @@ def checkout_commit(url: str, commit: str, dest: Path) -> None:
 
 
 def load_answer_key(app: str) -> dict:
+    if not SAFE_APP.match(app):  # the name becomes a folder name: no "../" tricks
+        sys.exit(f"invalid app name: {app!r} (lowercase letters, digits and '-' only)")
     path = REALVULN_DIR / "ground-truth" / f"realvuln-{app}" / "ground-truth.json"
     if not path.exists():
         sys.exit(f"No answer key for '{app}' (looked for {path.relative_to(ROOT)})")

@@ -1,6 +1,7 @@
 """Command line: convert a folder of scanner reports and print the findings.
 
-    uv run python -m alert_triage show scan-reports/lets-be-bad-guys --root datasets/sources/lets-be-bad-guys
+    uv run python -m alert_triage show scan-reports/lets-be-bad-guys \\
+        --root datasets/sources/lets-be-bad-guys
 """
 
 import argparse
@@ -28,18 +29,26 @@ def show(findings: list[Finding]) -> None:
     by_tool = Counter(f.tool for f in findings)
     print(f"{len(findings)} findings: " + ", ".join(f"{t} {n}" for t, n in sorted(by_tool.items())))
 
-    code = sorted((f for f in findings if f.kind is Kind.CODE), key=lambda f: (f.file_path, f.start_line))
+    code = sorted(
+        (f for f in findings if f.kind is Kind.CODE), key=lambda f: (f.file_path, f.start_line)
+    )
     if code:
         print("\nCODE")
         print(f"  {'tool':8} {'location':40} {'family':22} {'severity':8} rule")
         for f in code:
-            where = f"{f.file_path}:{f.start_line}" + (f"-{f.end_line}" if f.end_line != f.start_line else "")
-            print(f"  {f.tool:8} {where[-40:]:40} {f.family:22} {f.severity:8} {f.rule_id.split('.')[-1]}")
+            where = f"{f.file_path}:{f.start_line}" + (
+                f"-{f.end_line}" if f.end_line != f.start_line else ""
+            )
+            rule = f.rule_id.split(".")[-1]
+            print(f"  {f.tool:8} {where[-40:]:40} {f.family:22} {f.severity:8} {rule}")
 
     packages = [f for f in findings if f.kind is Kind.PACKAGE]
     if packages:
-        unique = {(f.package_ecosystem, f.package_name, f.package_version, f.canonical_id) for f in packages}
-        print(f"\nPACKAGES: {len(packages)} alerts, {len(unique)} different bugs once aliases are used")
+        unique = {
+            (f.package_ecosystem, f.package_name, f.package_version, f.canonical_id)
+            for f in packages
+        }
+        print(f"\nPACKAGES: {len(packages)} alerts, {len(unique)} different bugs (aliases merged)")
 
 
 def main() -> None:

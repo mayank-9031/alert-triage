@@ -34,7 +34,10 @@ def client(engine):
 
 
 def fixture_file(name: str, upload_as: str | None = None):
-    return ("files", (upload_as or f"{name}.json", (FIXTURES / f"{name}.json").read_bytes(), "application/json"))
+    return (
+        "files",
+        (upload_as or f"{name}.json", (FIXTURES / f"{name}.json").read_bytes(), "application/json"),
+    )
 
 
 def count_scans(engine) -> int:
@@ -49,7 +52,9 @@ def test_health(client):
 
 
 def test_health_reports_a_missing_database():
-    unreachable = create_engine("postgresql+psycopg://x:y@127.0.0.1:1/none", connect_args={"connect_timeout": 2})
+    unreachable = create_engine(
+        "postgresql+psycopg://x:y@127.0.0.1:1/none", connect_args={"connect_timeout": 2}
+    )
 
     def broken_session():
         with Session(unreachable) as session:
@@ -68,7 +73,9 @@ def test_docs_page_shows_file_pickers_and_a_sensible_example():
     # Swagger UI draws a file picker for a list only when its items say "format: binary",
     # and it fills the form with our example instead of random text made from the pattern.
     schema = app.openapi()
-    body_ref = schema["paths"][SCANS]["post"]["requestBody"]["content"]["multipart/form-data"]["schema"]
+    body_ref = schema["paths"][SCANS]["post"]["requestBody"]["content"]["multipart/form-data"][
+        "schema"
+    ]
     fields = schema["components"]["schemas"][body_ref["$ref"].rsplit("/", 1)[-1]]["properties"]
     assert fields["files"]["items"]["format"] == "binary"
     assert fields["project"]["examples"] == ["shop-app"]
@@ -123,7 +130,9 @@ def test_malformed_scan_id_is_422(client):
 
 def test_file_that_is_not_json_is_refused(client, engine):
     response = client.post(
-        SCANS, data={"project": "shop-app"}, files=[("files", ("notes.txt", b"hello", "text/plain"))]
+        SCANS,
+        data={"project": "shop-app"},
+        files=[("files", ("notes.txt", b"hello", "text/plain"))],
     )
     assert response.status_code == 422
     assert response.json()["detail"] == "notes.txt: not a valid JSON file"
@@ -185,12 +194,14 @@ def test_bad_project_names_are_refused(client, project):
 
 
 @pytest.mark.parametrize(
-    "sent_name", ["../../etc/bandit.json", "C:\\Users\\x\\bandit.json", "/tmp/bandit.json"]
+    "sent_name", ["../../etc/bandit.json", "C:\\Users\\x\\bandit.json", "/home/x/bandit.json"]
 )
 def test_folder_parts_are_removed_from_file_names(client, sent_name):
     content = (FIXTURES / "bandit.json").read_bytes()
     response = client.post(
-        SCANS, data={"project": "shop-app"}, files=[("files", (sent_name, content, "application/json"))]
+        SCANS,
+        data={"project": "shop-app"},
+        files=[("files", (sent_name, content, "application/json"))],
     )
     assert response.status_code == 202
     assert response.json()["reports"][0]["filename"] == "bandit.json"
