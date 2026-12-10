@@ -149,10 +149,22 @@ def normalize_package_name(name: str) -> str:
 
 
 _ECOSYSTEMS = {
-    "pip": "pypi", "python": "pypi", "pipenv": "pypi", "poetry": "pypi", "uv": "pypi",
-    "npm": "npm", "yarn": "npm", "pnpm": "npm", "node-pkg": "npm",
-    "gomod": "go", "go-module": "go", "gobinary": "go",
-    "jar": "maven", "pom": "maven", "java-archive": "maven", "gradle": "maven",
+    "pip": "pypi",
+    "python": "pypi",
+    "pipenv": "pypi",
+    "poetry": "pypi",
+    "uv": "pypi",
+    "npm": "npm",
+    "yarn": "npm",
+    "pnpm": "npm",
+    "node-pkg": "npm",
+    "gomod": "go",
+    "go-module": "go",
+    "gobinary": "go",
+    "jar": "maven",
+    "pom": "maven",
+    "java-archive": "maven",
+    "gradle": "maven",
 }
 
 
@@ -174,7 +186,7 @@ def normalize_path(path: str, root: str = "") -> str:
     while p.startswith("./"):
         p = p[2:]
     if r and (p == r or p.startswith(r + "/")):
-        p = p[len(r):]
+        p = p[len(r) :]
     return p.lstrip("/")
 
 

@@ -81,7 +81,11 @@ def test_ecosystem_names_from_different_tools_match():
 @pytest.mark.parametrize(
     "path, root, expected",
     [
-        ("datasets/sources/app\\badguys\\settings.py", "datasets/sources/app", "badguys/settings.py"),
+        (
+            "datasets/sources/app\\badguys\\settings.py",
+            "datasets/sources/app",
+            "badguys/settings.py",
+        ),
         ("datasets/sources/app/app.py", "datasets/sources/app/", "app.py"),
         ("/requirements.txt", "", "requirements.txt"),
         ("./src/main.py", "", "src/main.py"),

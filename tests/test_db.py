@@ -79,12 +79,14 @@ def test_findings_survive_a_round_trip(session, fixture):
     session.expire_all()
 
     rows = session.scalars(select(FindingRow).where(FindingRow.scan_id == scan.id)).all()
-    assert sorted(r.to_finding().fingerprint for r in rows) == sorted(f.fingerprint for f in findings)
+    assert sorted(r.to_finding().fingerprint for r in rows) == sorted(
+        f.fingerprint for f in findings
+    )
     assert {r.to_finding() for r in rows} == set(findings)
 
 
 def test_report_content_is_stored_unchanged(session):
-    scan, report, _ = add_scan_with_report(session)
+    _, report, _ = add_scan_with_report(session)
     session.expire_all()
     stored = session.get(Report, report.id)
     assert stored.content == (FIXTURES / "bandit.json").read_bytes()
