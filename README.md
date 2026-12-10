@@ -66,6 +66,23 @@ Postgres listens on `127.0.0.1:5433` (not 5432, to avoid clashing with a locally
 
 On Windows, add `instanceIdleTimeout=-1` under `[general]` in `%USERPROFILE%\.wslconfig`. Otherwise Windows stops WSL (and the database with it) shortly after the last terminal command, and connections start timing out. Run `wsl --shutdown` when you're done for the day.
 
+### Run the API
+
+```bash
+uv run uvicorn alert_triage.api.main:app --reload
+```
+
+Open <http://127.0.0.1:8000> for the interactive docs, where you can upload reports from the browser. Or with curl:
+
+```bash
+curl -F project=lets-be-bad-guys \
+     -F files=@scan-reports/lets-be-bad-guys/bandit.json \
+     -F files=@scan-reports/lets-be-bad-guys/trivy.json \
+     http://127.0.0.1:8000/api/v1/scans
+```
+
+The answer is `202 Accepted` with the new scan's ID and status `queued`.
+
 ## Project layout
 
 | Path | What's in it |
@@ -75,6 +92,7 @@ On Windows, add `instanceIdleTimeout=-1` under `[general]` in `%USERPROFILE%\.ws
 | `tests/` | Tests, with small real report samples in `tests/fixtures/` |
 | `scripts/` | Install scanners, download practice apps, run scans |
 | `compose.yaml` | Local Postgres and Redis |
+| `src/alert_triage/api/` | The web API (FastAPI) |
 | `src/alert_triage/db/` | Database tables (SQLAlchemy) |
 | `migrations/` | Database migrations (Alembic) |
 | `docs/decisions/` | Design decisions: the problem, the options, what was chosen and why |
@@ -85,6 +103,7 @@ On Windows, add `instanceIdleTimeout=-1` under `[general]` in `%USERPROFILE%\.ws
 - [001: When are two alerts the same issue?](docs/decisions/001-when-are-two-alerts-the-same.md)
 - [002: One common format for all scanner alerts](docs/decisions/002-common-finding-format.md)
 - [003: Database tables](docs/decisions/003-database-tables.md)
+- [004: The upload API](docs/decisions/004-upload-api.md)
 
 ## Supply-chain safety
 
