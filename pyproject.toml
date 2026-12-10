@@ -11,11 +11,17 @@ dependencies = [
     "sqlalchemy>=2.0.36",
     "psycopg[binary]>=3.2",
     "alembic>=1.14",
+    "fastapi>=0.115",
+    "uvicorn>=0.32",
+    "python-multipart>=0.0.18",
 ]
 
 [dependency-groups]
 dev = [
     "pytest>=8.3",
+    # FastAPI's test client. Starlette 1.x imports httpx2 first and marks plain httpx as
+    # deprecated. Verified: published from github.com/pydantic/httpx2 (PyPI trusted publishing).
+    "httpx2>=2.16",
     # Code scanners, pinned to exact versions on purpose.
     "bandit==1.9.4",
     "semgrep==1.187.0",
