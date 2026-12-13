@@ -7,9 +7,13 @@ Tests that need it are skipped when Postgres isn't running.
 import pytest
 from alembic import command
 from alembic.config import Config
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session
 
+from alert_triage.api.deps import get_session
+from alert_triage.api.main import app
 from alert_triage.config import REPO_ROOT, get_settings
 
 TEST_DB = "alert_triage_test"
@@ -43,3 +47,25 @@ def engine():
     with admin.connect() as conn:
         conn.execute(text(f'DROP DATABASE IF EXISTS "{TEST_DB}" WITH (FORCE)'))
     admin.dispose()
+
+
+@pytest.fixture
+def clean_db(engine):
+    """For tests whose code commits for real: empty the tables afterwards."""
+    yield engine
+    with engine.begin() as conn:
+        conn.execute(text("TRUNCATE scans CASCADE"))
+
+
+@pytest.fixture
+def client(clean_db):
+    """The API, wired to the throw-away test database."""
+
+    def test_session():
+        with Session(clean_db) as session:
+            yield session
+
+    app.dependency_overrides[get_session] = test_session
+    with TestClient(app) as c:
+        yield c
+    app.dependency_overrides.clear()

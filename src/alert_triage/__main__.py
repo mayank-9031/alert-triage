@@ -1,11 +1,16 @@
-"""Command line: convert a folder of scanner reports and print the findings.
+"""Command line.
 
+    # convert a folder of scanner reports and print the findings
     uv run python -m alert_triage show scan-reports/lets-be-bad-guys \\
         --root datasets/sources/lets-be-bad-guys
+
+    # run the background worker (Ctrl+C to stop); --once stops when the queue is empty
+    uv run python -m alert_triage worker
 """
 
 import argparse
 import json
+import logging
 import sys
 from collections import Counter
 from pathlib import Path
@@ -57,9 +62,17 @@ def main() -> None:
     show_cmd = sub.add_parser("show", help="convert scanner reports in a folder and print them")
     show_cmd.add_argument("report_dir", type=Path)
     show_cmd.add_argument("--root", default="", help="the folder the scanners were run on")
+    worker_cmd = sub.add_parser("worker", help="turn queued scans into findings")
+    worker_cmd.add_argument("--once", action="store_true", help="stop when nothing is queued")
+    worker_cmd.add_argument("--poll", type=float, default=1.0, help="seconds between checks")
     args = parser.parse_args()
     if args.command == "show":
         show(load_findings(args.report_dir, args.root))
+    elif args.command == "worker":
+        from alert_triage.worker import run_worker  # needs the database settings
+
+        logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+        run_worker(once=args.once, poll_seconds=args.poll)
 
 
 if __name__ == "__main__":

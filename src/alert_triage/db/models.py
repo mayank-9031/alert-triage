@@ -17,6 +17,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     LargeBinary,
     MetaData,
@@ -24,6 +25,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -71,6 +73,9 @@ class Scan(Base):
     )
     error: Mapped[str | None] = mapped_column(Text)
     finding_count: Mapped[int | None] = mapped_column(Integer)
+    # How many times a worker has picked this scan up. A scan that keeps crashing
+    # workers is given up after a few attempts instead of looping forever.
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -81,6 +86,10 @@ class Scan(Base):
 
     __table_args__ = (
         CheckConstraint(one_of("status", [s.value for s in ScanStatus]), name="status_valid"),
+        CheckConstraint("attempts >= 0", name="attempts_not_negative"),
+        # The worker's "oldest waiting scan" query only reads queued rows; a partial
+        # index keeps it fast however many finished scans pile up.
+        Index("ix_scans_queue", "created_at", postgresql_where=text("status = 'queued'")),
     )
 
 
@@ -170,16 +179,26 @@ class FindingRow(Base):
         ),
     )
 
-    @classmethod
-    def from_finding(
-        cls, finding: Finding, scan_id: uuid.UUID, report_id: uuid.UUID
-    ) -> "FindingRow":
+    @staticmethod
+    def values_from(finding: Finding, scan_id: uuid.UUID, report_id: uuid.UUID) -> dict:
+        """Column values for one finding, ready for a bulk INSERT."""
         data = finding.model_dump(exclude={"fingerprint"})
         for key in ("cwes", "aliases", "fixed_versions"):
             data[key] = list(data[key])
         for key in ("kind", "severity", "confidence"):
             data[key] = data[key].value if data[key] is not None else None
-        return cls(scan_id=scan_id, report_id=report_id, fingerprint=finding.fingerprint, **data)
+        return {
+            "scan_id": scan_id,
+            "report_id": report_id,
+            "fingerprint": finding.fingerprint,
+            **data,
+        }
+
+    @classmethod
+    def from_finding(
+        cls, finding: Finding, scan_id: uuid.UUID, report_id: uuid.UUID
+    ) -> "FindingRow":
+        return cls(**cls.values_from(finding, scan_id, report_id))
 
     def to_finding(self) -> Finding:
         fields = Finding.model_fields.keys()

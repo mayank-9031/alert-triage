@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, func, select, text
+from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session
 
 from alert_triage.api import scans
@@ -17,20 +17,6 @@ from alert_triage.db.models import Report, Scan
 
 FIXTURES = Path(__file__).parent / "fixtures"
 SCANS = "/api/v1/scans"
-
-
-@pytest.fixture
-def client(engine):
-    def test_session():
-        with Session(engine) as session:
-            yield session
-
-    app.dependency_overrides[get_session] = test_session
-    with TestClient(app) as c:
-        yield c
-    app.dependency_overrides.clear()
-    with engine.begin() as conn:
-        conn.execute(text("TRUNCATE scans CASCADE"))
 
 
 def fixture_file(name: str, upload_as: str | None = None):

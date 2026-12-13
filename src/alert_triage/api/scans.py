@@ -1,24 +1,37 @@
 """Endpoints for uploading scanner reports and checking on a scan.
 
-    POST /api/v1/scans        upload 1-10 scanner report files -> 202 + the new scan
-    GET  /api/v1/scans/{id}   the scan's status and its files
+    POST /api/v1/scans                 upload 1-10 scanner report files -> 202 + the new scan
+    GET  /api/v1/scans/{id}            the scan's status and its files
+    GET  /api/v1/scans/{id}/findings   the scan's alerts, one page at a time
 
 The upload only *stores* the files and answers straight away with status "queued".
-Turning the files into findings is slow work for a background worker (step 4), so
-nobody waits for it during the request.
+Turning the files into findings is the background worker's job (alert_triage.worker),
+so nobody waits for it during the request.
 """
 
 import hashlib
 import json
 import uuid
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Response,
+    UploadFile,
+    status,
+)
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from alert_triage.api.deps import get_session
-from alert_triage.api.schemas import ScanOut
-from alert_triage.db.models import Report, Scan
+from alert_triage.api.schemas import FindingPage, ScanOut
+from alert_triage.db.models import FindingRow, Report, Scan
+from alert_triage.findings import Kind
 from alert_triage.parsers import UnknownReportError, detect_tool
 
 router = APIRouter(prefix="/api/v1/scans", tags=["scans"])
@@ -153,3 +166,28 @@ def get_scan(scan_id: uuid.UUID, session: Annotated[Session, Depends(get_session
     if scan is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "scan not found")
     return scan
+
+
+@router.get("/{scan_id}/findings", response_model=FindingPage, summary="List a scan's findings")
+def list_findings(
+    scan_id: uuid.UUID,
+    session: Annotated[Session, Depends(get_session)],
+    limit: Annotated[int, Query(ge=1, le=500, description="Findings per page")] = 100,
+    offset: Annotated[int, Query(ge=0, description="How many to skip")] = 0,
+    tool: Annotated[Literal["bandit", "semgrep", "trivy", "grype"] | None, Query()] = None,
+    kind: Annotated[Kind | None, Query()] = None,
+    family: Annotated[str | None, Query(max_length=50, examples=["code_injection"])] = None,
+) -> FindingPage:
+    """The scan's findings, oldest first. Empty until the worker has processed the scan."""
+    if session.get(Scan, scan_id) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "scan not found")
+    query = select(FindingRow).where(FindingRow.scan_id == scan_id)
+    if tool is not None:
+        query = query.where(FindingRow.tool == tool)
+    if kind is not None:
+        query = query.where(FindingRow.kind == kind.value)
+    if family is not None:
+        query = query.where(FindingRow.family == family)
+    total = session.scalar(select(func.count()).select_from(query.subquery()))
+    items = session.scalars(query.order_by(FindingRow.id).limit(limit).offset(offset)).all()
+    return FindingPage(total=total, limit=limit, offset=offset, items=items)
