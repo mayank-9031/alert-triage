@@ -30,13 +30,14 @@ python scripts/fetch_practice_apps.py     # RealVuln answer keys + practice apps
 |---|---|
 | Start services | `docker compose up -d --wait` |
 | Run the API | `uv run uvicorn alert_triage.api.main:app --reload` → <http://127.0.0.1:8000> |
+| Run the worker | `uv run python -m alert_triage worker` (`--once` to stop when the queue is empty) |
 | All tests | `uv run pytest` (database tests skip if Postgres is down) |
 | Lint + format | `uv run ruff check --fix` and `uv run ruff format` |
 | All pre-commit checks | `uv run pre-commit run --all-files` |
 | Run scanners on a practice app | `bash scripts/run_scanners.sh lets-be-bad-guys` |
 | Show converted findings | `uv run python -m alert_triage show scan-reports/lets-be-bad-guys --root datasets/sources/lets-be-bad-guys` |
 | New migration | `uv run alembic revision --autogenerate -m "what changed"`, then review the file |
-| Stop everything | `docker compose stop`, then (Windows) `wsl --shutdown` |
+| Stop everything | Ctrl+C in the API and worker terminals, `docker compose stop`, then (Windows) `wsl --shutdown` |
 
 ## Rules for every change
 

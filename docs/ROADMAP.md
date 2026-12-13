@@ -2,8 +2,8 @@
 
 What this project is, what is done, and exactly what comes next. Keep this file up to date at the end of every step.
 
-- **Status date:** 2026-12-11
-- **Current position:** Week 2, steps 1–3 and project hygiene done. Next: **Week 2, step 4: the background worker.**
+- **Status date:** 2026-12-12
+- **Current position:** Week 2, steps 1–4 done. Next: **Week 2, step 5: safe re-uploads.**
 
 ## The goal
 
@@ -55,11 +55,14 @@ There is no hard deadline; quality over speed.
 | Step 2 | Tables `scans`, `reports`, `findings`; Alembic migration 0001 | ✅ | [Decision 003](decisions/003-database-tables.md) |
 | Step 3 | Upload API: `POST /api/v1/scans`, `GET /api/v1/scans/{id}`, `/health` | ✅ | [Decision 004](decisions/004-upload-api.md) |
 | Hygiene | Ruff, pre-commit hooks (incl. gitleaks), GitHub Actions CI, Dependabot, pinned Swagger UI, handover docs | ✅ | `.pre-commit-config.yaml`, `.github/workflows/ci.yml` |
-| **Step 4** | **Background worker turns queued scans into findings** | ⏭️ Next | |
-| Step 5 | Safe re-uploads (idempotency) | Planned | |
-| Step 6 | Tests + Decision 005 (worker and idempotency) | Planned | |
+| Step 4 | Background worker (Postgres as the queue) + findings endpoint | ✅ | [Decision 005](decisions/005-background-worker.md) |
+| **Step 5** | **Safe re-uploads (idempotency)** | ⏭️ Next | |
 
-## Next step in detail: Week 2, step 4, the background worker
+## Done: Week 2, step 4, the background worker
+
+Built as specified below, with one change: **Postgres is the queue** instead of a Redis queue library (see [Decision 005](decisions/005-background-worker.md)). The original spec is kept for reference.
+
+### Original spec
 
 **Goal:** an uploaded scan goes from `queued` to `done` (or `failed`) without anyone waiting, and its alerts appear in the `findings` table.
 
@@ -89,9 +92,21 @@ There is no hard deadline; quality over speed.
 
 **Done when:** all tests pass, CI is green, Decision 005 is written, the README shows how to start the worker, and a real upload of `scan-reports/lets-be-bad-guys/*.json` ends with `status: done` and `finding_count` filled.
 
-### Step 5: safe re-uploads
+## Next step in detail: Week 2, step 5, safe re-uploads
 
-Uploading the same reports again for the same project must not create a second scan full of duplicates. Options to evaluate in Decision 005: an `Idempotency-Key` request header, or matching on (project + set of report sha256 values). The replay test: the same upload twice leaves the database identical and returns the same scan ID.
+**Goal:** sending the same upload twice (a retry after a network error, a double click, a CI job re-run) must not create a second scan full of duplicate findings.
+
+**Options to evaluate (record the choice in Decision 006):**
+
+1. An `Idempotency-Key` request header (the client picks a unique key per logical upload; the server stores it with the scan and returns the existing scan for a repeated key). The industry standard for POST requests (Stripe, IETF draft).
+2. Matching on content: same project + same set of report sha256 values returns the existing scan.
+3. Both: the header when sent, content matching as a fallback.
+
+**Behaviour to define:** the answer for a repeat (`200` with the existing scan vs `202`), what happens when the same key arrives with *different* files (`409 Conflict` or `422`), how long keys are kept, and races (two identical uploads at the same moment: a unique constraint decides).
+
+**Tests:** the same upload twice returns the same scan ID and leaves the database identical; a reused key with different files is refused; two concurrent identical uploads create one scan.
+
+**Done when:** tests pass, CI is green, Decision 006 is written, README and this roadmap are updated.
 
 ## Later weeks (plan)
 
@@ -124,7 +139,8 @@ Small test sets are reported with confidence intervals, not single percentages. 
 |---|---|---|
 | API, validation | FastAPI, Pydantic | ✅ in use |
 | Database | PostgreSQL 18 + pgvector, SQLAlchemy, Alembic | ✅ in use |
-| Job queue | Redis 8 + Taskiq or arq | Step 4 |
+| Job queue | Postgres itself (`FOR UPDATE SKIP LOCKED`), see Decision 005 | ✅ in use |
+| Rate limits, quotas, caches | Redis 8 | Week 4 |
 | Fuzzy matching | RapidFuzz + own union-find | Week 3 |
 | LLM, local | Ollama (small 3–4B models; the dev laptop has a 4 GB GPU) | Week 4 |
 | LLM, hosted | OpenRouter free tier first; small paid models later via the router | Week 4 |
@@ -139,13 +155,13 @@ LiteLLM is deliberately not used as the router: its PyPI package was compromised
 
 | # | Topic | When |
 |---|---|---|
-| 005 | Background worker and safe re-uploads (queue library, at-least-once handling, idempotency) | Week 2 |
-| 006 | How duplicates are grouped (blocking keys, thresholds, union-find, chaining guard) | Week 3 |
-| 007 | LLM router: retries, fallbacks, rate limits, cache keys, cost ledger | Week 4 |
-| 008 | When rules decide and when the LLM decides; ranking order | Week 5 |
-| 009 | Model-swap rule, written before seeing results | Week 6 |
-| 010 | Prompt-injection defences | Week 7 |
-| 011 | How the permission-bug detector decides | Week 8 |
+| 006 | Safe re-uploads (idempotency key vs content matching) | Week 2 |
+| 007 | How duplicates are grouped (blocking keys, thresholds, union-find, chaining guard) | Week 3 |
+| 008 | LLM router: retries, fallbacks, rate limits, cache keys, cost ledger | Week 4 |
+| 009 | When rules decide and when the LLM decides; ranking order | Week 5 |
+| 010 | Model-swap rule, written before seeing results | Week 6 |
+| 011 | Prompt-injection defences | Week 7 |
+| 012 | How the permission-bug detector decides | Week 8 |
 
 ## Test data
 
