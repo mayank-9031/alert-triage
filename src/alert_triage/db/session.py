@@ -12,9 +12,13 @@ def make_engine(url: URL | str | None = None) -> Engine:
     - `connect_timeout`: fail after 10 seconds with a clear error instead of hanging
       when the database can't be reached.
     - `pool_pre_ping`: drop dead connections, e.g. after the database container restarts.
+    - `hide_parameters`: database errors and logs never show the values being saved.
+      Scanner alerts can quote secrets ("Possible hardcoded password: '...'"), and
+      error messages end up in log files.
     """
     return create_engine(
         url or get_settings().database_url(),
         pool_pre_ping=True,
+        hide_parameters=True,
         connect_args={"connect_timeout": CONNECT_TIMEOUT_SECONDS},
     )

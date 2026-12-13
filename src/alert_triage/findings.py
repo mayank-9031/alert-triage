@@ -64,6 +64,23 @@ class Finding(BaseModel):
     aliases: tuple[str, ...] = ()
     fixed_versions: tuple[str, ...] = ()
 
+    @model_validator(mode="before")
+    @classmethod
+    def _remove_nul_characters(cls, data: object) -> object:
+        """Scanner reports are untrusted input. Postgres text can't hold NUL ("\\x00")
+        characters, so a report containing one would fail on every save attempt."""
+        if not isinstance(data, dict):
+            return data
+
+        def clean(value: object) -> object:
+            if isinstance(value, str):
+                return value.replace("\x00", "")
+            if isinstance(value, list | tuple):
+                return type(value)(clean(v) for v in value)
+            return value
+
+        return {key: clean(value) for key, value in data.items()}
+
     @model_validator(mode="after")
     def _check_required_fields(self) -> Self:
         if self.kind is Kind.CODE:

@@ -25,6 +25,7 @@ from datetime import timedelta
 
 from sqlalchemy import Engine, func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.orm import Session
 
 from alert_triage.db.models import FindingRow, Report, Scan, ScanStatus
@@ -91,6 +92,17 @@ def process_scan(engine: Engine, scan_id: uuid.UUID) -> str:
         return ScanStatus.FAILED
 
     # 3. Save everything and finish the scan atomically.
+    try:
+        _save(engine, scan_id, rows)
+    except (DataError, IntegrityError) as exc:
+        # The database refused the data itself: retrying would fail the same way.
+        # Only the error type is recorded, never the values (they can quote secrets).
+        _mark_failed(engine, scan_id, f"could not save findings ({type(exc.orig).__name__})")
+        return ScanStatus.FAILED
+    return ScanStatus.DONE
+
+
+def _save(engine: Engine, scan_id: uuid.UUID, rows: list[dict]) -> None:
     with Session(engine) as session, session.begin():
         for start in range(0, len(rows), INSERT_BATCH):
             batch = rows[start : start + INSERT_BATCH]
@@ -107,7 +119,6 @@ def process_scan(engine: Engine, scan_id: uuid.UUID) -> str:
             .where(Scan.id == scan_id, Scan.status == ScanStatus.PROCESSING)
             .values(status=ScanStatus.DONE, finding_count=count, finished_at=func.now())
         )
-    return ScanStatus.DONE
 
 
 def _convert(reports, scan_id: uuid.UUID, root: str) -> list[dict]:
@@ -190,10 +201,12 @@ def run_worker(
             try:
                 status = process_scan(engine, scan_id)
                 log.info("scan %s: %s", scan_id, status)
-            except Exception:
+            except Exception as exc:
                 # e.g. the database went away mid-save. The scan stays "processing" and
-                # is picked up again by recover_stale_scans.
-                log.exception("scan %s: unexpected error, will be retried", scan_id)
+                # is picked up again by recover_stale_scans. Only the error type is
+                # logged: database error text can quote the row being saved, and
+                # scanner alerts can quote secrets.
+                log.error("scan %s: unexpected %s, will be retried", scan_id, type(exc).__name__)
             processed += 1
     except KeyboardInterrupt:
         log.info("stopping on Ctrl+C")

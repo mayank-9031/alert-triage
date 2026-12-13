@@ -7,8 +7,10 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from sqlalchemy import select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from alert_triage import worker
 from alert_triage.db.models import FindingRow, Report, Scan, ScanStatus
 from alert_triage.parsers import parse_report
 from alert_triage.worker import claim_next_scan, process_scan, recover_stale_scans, run_worker
@@ -199,3 +201,108 @@ def test_findings_endpoint_rejects_bad_requests(client):
     assert client.get(url, params={"offset": -1}).status_code == 422
     assert client.get(url, params={"tool": "nmap"}).status_code == 422
     assert client.get(url, params={"kind": "other"}).status_code == 422
+
+
+def bandit_report(issue_text: str) -> bytes:
+    return json.dumps(
+        {
+            "errors": [],
+            "generated_at": "",
+            "metrics": {},
+            "results": [
+                {
+                    "filename": "app/settings.py",
+                    "line_number": 3,
+                    "test_id": "B105",
+                    "test_name": "hardcoded_password_string",
+                    "issue_severity": "LOW",
+                    "issue_confidence": "MEDIUM",
+                    "issue_cwe": {"id": 259},
+                    "issue_text": issue_text,
+                }
+            ],
+        }
+    ).encode()
+
+
+def test_nul_characters_in_a_report_are_removed_not_fatal(clean_db):
+    # Postgres text can't hold NUL characters; an untrusted report containing one
+    # must not make the scan fail forever.
+    report = ("nul.json", bandit_report("Possible hardcoded password: 'a\x00b'"), "bandit")
+    scan_id = add_scan(clean_db, report)
+
+    run_worker(clean_db, once=True)
+
+    assert get_scan(clean_db, scan_id).status == ScanStatus.DONE
+    with Session(clean_db) as s:
+        message = s.scalar(select(FindingRow.message).where(FindingRow.scan_id == scan_id))
+    assert message == "Possible hardcoded password: 'ab'"
+
+
+def test_data_the_database_refuses_fails_the_scan_without_leaking_values(clean_db, monkeypatch):
+    secret_report = (
+        "secret.json",
+        bandit_report("Possible hardcoded password: 'hunter2'"),
+        "bandit",
+    )
+    scan_id = add_scan(clean_db, secret_report)
+    original = FindingRow.values_from
+
+    def broken_values(finding, scan_id, report_id):
+        values = original(finding, scan_id, report_id)
+        values["severity"] = "super-high"  # violates a CHECK constraint
+        return values
+
+    monkeypatch.setattr(worker.FindingRow, "values_from", staticmethod(broken_values))
+
+    assert process_scan(clean_db, claim_next_scan(clean_db)) == ScanStatus.FAILED
+    scan = get_scan(clean_db, scan_id)
+    assert scan.error == "could not save findings (CheckViolation)"
+    assert "hunter2" not in scan.error
+    assert stored_fingerprints(clean_db, scan_id) == []
+
+
+def test_sqlalchemy_never_echoes_the_values_being_saved(clean_db):
+    # hide_parameters=True: SQLAlchemy's own error text omits the bound values.
+    # (Postgres may still quote the failing row in its DETAIL line, which is why the
+    # worker never stores or logs database error text, only its type.)
+    scan_id = add_scan(clean_db, "bandit")
+    with Session(clean_db) as s:
+        report_id = s.scalar(select(Report.id).where(Report.scan_id == scan_id))
+        s.add(
+            FindingRow(
+                scan_id=scan_id,
+                report_id=report_id,
+                fingerprint="f" * 64,
+                tool="bandit",
+                rule_id="B105",
+                kind="code",
+                severity="super-high",
+                message="password 'hunter2'",
+                family="hardcoded_secret",
+                file_path="a.py",
+                start_line=1,
+                end_line=1,
+            )
+        )
+        try:
+            s.flush()
+        except IntegrityError as exc:
+            error = str(exc)
+        else:
+            raise AssertionError("the database accepted an invalid severity")
+    assert "[SQL parameters hidden due to hide_parameters=True]" in error
+
+
+def test_unexpected_errors_are_logged_without_their_message(clean_db, monkeypatch, caplog):
+    add_scan(clean_db, "bandit")
+
+    def explode(engine, scan_id):
+        raise RuntimeError("row contains password 'hunter2'")
+
+    monkeypatch.setattr(worker, "process_scan", explode)
+    with caplog.at_level("ERROR", logger="alert_triage.worker"):
+        run_worker(clean_db, once=True)
+
+    assert "unexpected RuntimeError" in caplog.text
+    assert "hunter2" not in caplog.text

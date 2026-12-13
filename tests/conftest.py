@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from alert_triage.api.deps import get_session
 from alert_triage.api.main import app
 from alert_triage.config import REPO_ROOT, get_settings
+from alert_triage.db.session import make_engine
 
 TEST_DB = "alert_triage_test"
 
@@ -35,7 +36,8 @@ def engine():
         admin.dispose()
         pytest.skip("Postgres is not running (start it with: docker compose up -d)")
 
-    test_engine = create_engine(settings.database_url(database=TEST_DB))
+    # Same settings as the app (timeouts, hidden parameters), pointed at the test database.
+    test_engine = make_engine(settings.database_url(database=TEST_DB))
     alembic_cfg = Config(str(REPO_ROOT / "alembic.ini"))
     with test_engine.begin() as conn:
         alembic_cfg.attributes["connection"] = conn

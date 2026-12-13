@@ -47,6 +47,9 @@ Redis stays in the stack for what it is best at: rate limits, quotas and caches 
 | **All or nothing per scan** | One broken report means no findings are stored for that scan, matching the upload's all-or-nothing rule |
 | **Crashed workers are recovered** | A scan `processing` for more than 10 minutes goes back to `queued`. After 3 attempts it is marked `failed` ("gave up after 3 attempts"), so a scan that crashes workers can't loop forever. Checked every minute |
 | **Unexpected errors don't kill the worker** | e.g. the database disappears mid-save: the error is logged, the scan stays `processing`, and recovery picks it up later |
+| **Data the database refuses fails the scan permanently** | A `DataError` / `IntegrityError` on save would fail the same way on every retry, so the scan is marked `failed` with `could not save findings (<error type>)` |
+| **No report contents in logs or error fields** | Scanner alerts can quote secrets (`Possible hardcoded password: '…'`). The engine uses `hide_parameters=True`, so SQLAlchemy never echoes saved values. Postgres can still quote the failing row in its own error detail, so the worker stores and logs **only error types**, never database error text |
+| **NUL characters are removed** | Postgres text can't hold `\x00`. The `Finding` model strips it from every string, so a booby-trapped report can't make a scan fail forever |
 | **Bulk inserts** | Findings are inserted 500 per statement, not one by one |
 | **Polling every second when idle** | Simple and robust. Postgres `LISTEN/NOTIFY` could wake the worker instantly; not needed yet |
 
@@ -70,7 +73,7 @@ uv run python -m alert_triage worker --once   # process everything waiting, then
 
 ## Tests
 
-`tests/test_worker.py` (12 tests, real Postgres):
+`tests/test_worker.py` (16 tests, real Postgres):
 
 - the oldest scan is claimed first, and nothing is claimed when the queue is empty;
 - two workers never take the same scan (one holds a lock, the other skips it);
@@ -81,5 +84,6 @@ uv run python -m alert_triage worker --once   # process everything waiting, then
 - stale scans are requeued, and given up after 3 attempts;
 - end to end through the API: upload → worker → `done` → findings;
 - findings pagination, filters and bad requests.
+- NUL characters are removed; refused data fails the scan without quoting values; SQLAlchemy never echoes saved values; unexpected errors are logged by type only.
 
 First real run: the 4-scanner `lets-be-bad-guys` upload became 62 findings and a 2-file upload became 30, each in under 0.1 s.
