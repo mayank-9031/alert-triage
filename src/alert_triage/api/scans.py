@@ -19,6 +19,7 @@ from fastapi import (
     Depends,
     File,
     Form,
+    Header,
     HTTPException,
     Query,
     Response,
@@ -26,11 +27,12 @@ from fastapi import (
     status,
 )
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from alert_triage.api.deps import get_session
 from alert_triage.api.schemas import FindingPage, ScanOut
-from alert_triage.db.models import FindingRow, Report, Scan
+from alert_triage.db.models import FindingRow, Report, Scan, ScanStatus
 from alert_triage.findings import Kind
 from alert_triage.parsers import UnknownReportError, detect_tool
 
@@ -122,12 +124,26 @@ def create_scan(
             examples=[""],
         ),
     ] = "",
+    idempotency_key: Annotated[
+        str | None,
+        Header(
+            alias="Idempotency-Key",
+            max_length=255,
+            pattern=r"^[\x21-\x7e]+$",
+            description="Optional. A unique value per upload; resending the same key with "
+            "the same files returns the same scan.",
+        ),
+    ] = None,
 ) -> Scan:
     """Upload scanner reports for one project.
 
-    Answers at once with the new scan and status "queued"; the reports are processed
-    in the background. Every file is checked before anything is saved: if one file is
-    bad, nothing is stored.
+    Answers at once with the new scan (202) and status "queued"; the reports are
+    processed in the background. Every file is checked before anything is saved: if
+    one file is bad, nothing is stored.
+
+    Sending the same upload again (same project, root and files, in any order) returns
+    the existing scan with 200 and the header `Idempotent-Replayed: true`, unless that
+    scan failed. Reusing an Idempotency-Key with different files is refused (422).
     """
     if len(files) > MAX_FILES:
         raise HTTPException(
@@ -152,12 +168,55 @@ def create_scan(
             )
         )
 
-    scan = Scan(project=project, root=root, reports=reports)
-    session.add(scan)
-    session.commit()
-    session.refresh(scan)
-    response.headers["Location"] = f"/api/v1/scans/{scan.id}"
-    return scan
+    fingerprint = upload_fingerprint(project, root, seen)
+    existing = _find_existing(session, fingerprint, idempotency_key)
+    if existing is None:
+        scan = Scan(
+            project=project,
+            root=root,
+            reports=reports,
+            upload_fingerprint=fingerprint,
+            idempotency_key=idempotency_key,
+        )
+        session.add(scan)
+        try:
+            session.commit()
+        except IntegrityError:
+            # An identical upload committed a moment before us: use its scan.
+            session.rollback()
+            existing = _find_existing(session, fingerprint, idempotency_key)
+            if existing is None:
+                raise
+        else:
+            session.refresh(scan)
+            response.headers["Location"] = f"/api/v1/scans/{scan.id}"
+            return scan
+
+    response.status_code = status.HTTP_200_OK
+    response.headers["Idempotent-Replayed"] = "true"
+    response.headers["Location"] = f"/api/v1/scans/{existing.id}"
+    return existing
+
+
+def upload_fingerprint(project: str, root: str, report_hashes: set[str]) -> str:
+    """Same project, same root and the same set of files (in any order) = same upload."""
+    key = json.dumps([project, root, sorted(report_hashes)])
+    return hashlib.sha256(key.encode()).hexdigest()
+
+
+def _find_existing(session: Session, fingerprint: str, idempotency_key: str | None) -> Scan | None:
+    if idempotency_key is not None:
+        by_key = session.scalar(select(Scan).where(Scan.idempotency_key == idempotency_key))
+        if by_key is not None:
+            if by_key.upload_fingerprint != fingerprint:
+                raise HTTPException(
+                    status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    "this Idempotency-Key was already used for a different upload",
+                )
+            return by_key
+    return session.scalar(
+        select(Scan).where(Scan.upload_fingerprint == fingerprint, Scan.status != ScanStatus.FAILED)
+    )
 
 
 @router.get("/{scan_id}", response_model=ScanOut, summary="Get a scan's status")

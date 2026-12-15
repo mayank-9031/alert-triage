@@ -76,6 +76,11 @@ class Scan(Base):
     # How many times a worker has picked this scan up. A scan that keeps crashing
     # workers is given up after a few attempts instead of looping forever.
     attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Identifies "the same upload": project + root + the set of report hashes.
+    # Repeating an upload returns the existing scan (decision 006).
+    upload_fingerprint: Mapped[str | None] = mapped_column(String(64))
+    # Optional Idempotency-Key header sent by the client with the upload.
+    idempotency_key: Mapped[str | None] = mapped_column(String(255))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -90,6 +95,20 @@ class Scan(Base):
         # The worker's "oldest waiting scan" query only reads queued rows; a partial
         # index keeps it fast however many finished scans pile up.
         Index("ix_scans_queue", "created_at", postgresql_where=text("status = 'queued'")),
+        # At most one live scan per upload. Failed scans don't count, so an upload can
+        # be retried after a failure. This also settles two identical uploads racing.
+        Index(
+            "uq_scans_upload_fingerprint",
+            "upload_fingerprint",
+            unique=True,
+            postgresql_where=text("status <> 'failed' AND upload_fingerprint IS NOT NULL"),
+        ),
+        Index(
+            "uq_scans_idempotency_key",
+            "idempotency_key",
+            unique=True,
+            postgresql_where=text("idempotency_key IS NOT NULL"),
+        ),
     )
 
 
