@@ -30,7 +30,7 @@
 ## What's not here yet
 
 - **Findings in the API**: they are created by the worker (step 4).
-- **Safe repeat uploads** (step 5).
+- **Safe repeat uploads**: done in [decision 006](006-safe-re-uploads.md).
 - **Authentication and per-user access checks**: required before this runs anywhere but a developer's machine. Scan IDs are random UUIDs, which makes guessing hard, but that is not access control.
 
 ## Tests

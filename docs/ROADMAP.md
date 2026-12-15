@@ -2,8 +2,8 @@
 
 What this project is, what is done, and exactly what comes next. Keep this file up to date at the end of every step.
 
-- **Status date:** 2026-12-12
-- **Current position:** Week 2, steps 1–4 done. Next: **Week 2, step 5: safe re-uploads.**
+- **Status date:** 2026-12-13
+- **Current position:** Week 2 done. Next: **Week 3: merging duplicates.**
 
 ## The goal
 
@@ -34,8 +34,8 @@ Every stage is measured against labeled data. The headline metric is the **false
 | Week | Theme | Status |
 |---|---|---|
 | 1 | Explore scanners and test data; Decision 001 | ✅ Done |
-| 2 | Collect reports: common format, database, upload API, worker, safe re-uploads | 🔄 In progress |
-| 3 | Merge duplicates | Planned |
+| 2 | Collect reports: common format, database, upload API, worker, safe re-uploads | ✅ Done |
+| 3 | Merge duplicates | ⏭️ Next |
 | 4 | LLM connection layer (router) | Planned |
 | 5 | LLM checks + ranking | Planned |
 | 6 | Evaluation; **first version (v0.1)** | Planned |
@@ -56,7 +56,7 @@ There is no hard deadline; quality over speed.
 | Step 3 | Upload API: `POST /api/v1/scans`, `GET /api/v1/scans/{id}`, `/health` | ✅ | [Decision 004](decisions/004-upload-api.md) |
 | Hygiene | Ruff, pre-commit hooks (incl. gitleaks), GitHub Actions CI, Dependabot, pinned Swagger UI, handover docs | ✅ | `.pre-commit-config.yaml`, `.github/workflows/ci.yml` |
 | Step 4 | Background worker (Postgres as the queue) + findings endpoint | ✅ | [Decision 005](decisions/005-background-worker.md) |
-| **Step 5** | **Safe re-uploads (idempotency)** | ⏭️ Next | |
+| Step 5 | Safe re-uploads: upload fingerprint + optional `Idempotency-Key` | ✅ | [Decision 006](decisions/006-safe-re-uploads.md) |
 
 ## Done: Week 2, step 4, the background worker
 
@@ -92,21 +92,22 @@ Built as specified below, with one change: **Postgres is the queue** instead of 
 
 **Done when:** all tests pass, CI is green, Decision 005 is written, the README shows how to start the worker, and a real upload of `scan-reports/lets-be-bad-guys/*.json` ends with `status: done` and `finding_count` filled.
 
-## Next step in detail: Week 2, step 5, safe re-uploads
+## Next step in detail: Week 3, merging duplicates
 
-**Goal:** sending the same upload twice (a retry after a network error, a double click, a CI job re-run) must not create a second scan full of duplicate findings.
+**Goal:** turn a scan's findings into **issues**: one issue per real problem, even when several tools (or several rules) reported it. Follow [Decision 001](decisions/001-when-are-two-alerts-the-same.md) exactly.
 
-**Options to evaluate (record the choice in Decision 006):**
+**Build:**
 
-1. An `Idempotency-Key` request header (the client picks a unique key per logical upload; the server stores it with the scan and returns the existing scan for a repeated key). The industry standard for POST requests (Stripe, IETF draft).
-2. Matching on content: same project + same set of report sha256 values returns the existing scan.
-3. Both: the header when sent, content matching as a fallback.
+1. Tables `issues` (one row per merged problem, per scan) and `issue_members` (which findings belong to it), via migration 0004.
+2. **Package findings:** same ecosystem + package + version + overlapping IDs (`vuln_id` or `aliases`) → same issue.
+3. **Code findings:** same file, line ranges overlapping or at most 3 lines apart, same bug family. A *wide* alert (more than 5 lines) may join only the closest issue and must never link two issues together (Decision 001, case D).
+4. **Blocking:** compare only findings that share a block key (file for code, package for packages), never all pairs (O(n²)).
+5. **Union-find** to group matched pairs, with the chaining guard from rule 4.
+6. The worker runs merging after saving findings; `GET /api/v1/scans/{id}/issues` lists issues with their member findings.
 
-**Behaviour to define:** the answer for a repeat (`200` with the existing scan vs `202`), what happens when the same key arrives with *different* files (`409 Conflict` or `422`), how long keys are kept, and races (two identical uploads at the same moment: a unique constraint decides).
+**Measure:** hand-label about 400 findings from RealVuln practice apps into groups (the answer key). Report pairwise precision, recall and F1 for exact matching (baseline) vs our rules. Record wrong merges separately, because they can hide real bugs.
 
-**Tests:** the same upload twice returns the same scan ID and leaves the database identical; a reused key with different files is refused; two concurrent identical uploads create one scan.
-
-**Done when:** tests pass, CI is green, Decision 006 is written, README and this roadmap are updated.
+**Done when:** tests and CI green, the labeled set and measurement script are committed, the results table is in the README, and Decision 007 is written.
 
 ## Later weeks (plan)
 
@@ -155,7 +156,6 @@ LiteLLM is deliberately not used as the router: its PyPI package was compromised
 
 | # | Topic | When |
 |---|---|---|
-| 006 | Safe re-uploads (idempotency key vs content matching) | Week 2 |
 | 007 | How duplicates are grouped (blocking keys, thresholds, union-find, chaining guard) | Week 3 |
 | 008 | LLM router: retries, fallbacks, rate limits, cache keys, cost ledger | Week 4 |
 | 009 | When rules decide and when the LLM decides; ranking order | Week 5 |

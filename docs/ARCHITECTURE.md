@@ -9,6 +9,7 @@ How alert-triage is put together today, and where the planned parts will go. For
  ───────────────────────────────────          ─────────────────────────────────────────────
  Bandit, Semgrep  ─┐                           POST /api/v1/scans  (FastAPI)          ✅
  Trivy, Grype     ─┴─► JSON reports  ────────►   validate each file, detect the tool
+                                                 same upload again? → return existing scan
                                                  save scans + reports rows, status=queued
                                                  answer 202 + scan ID
                                                          │
@@ -53,11 +54,11 @@ On Windows, Docker runs inside WSL2 (Ubuntu). Ports are published to `127.0.0.1`
 | `src/alert_triage/api/scans.py` | Upload, status and findings endpoints; file validation and limits |
 | `src/alert_triage/api/schemas.py` | Response models |
 | `src/alert_triage/api/deps.py` | Per-request database session (overridable in tests) |
-| `migrations/` | Alembic environment and versioned migrations (`0001` creates the three tables, `0002` adds `scans.attempts` and the queue index) |
+| `migrations/` | Alembic environment and versioned migrations (`0001` creates the three tables, `0002` adds `scans.attempts` and the queue index, `0003` adds upload fingerprints and idempotency keys) |
 | `scripts/` | Install pinned scanners, fetch practice apps (validated inputs), run all scanners |
 | `tests/` | Unit tests, real-Postgres tests on a throw-away database (`conftest.py`), API tests |
 | `tests/fixtures/` | Small real scanner reports used by tests |
-| `docs/decisions/` | Decision records (001–005 so far) |
+| `docs/decisions/` | Decision records (001–006 so far) |
 
 ## Data model
 
@@ -65,7 +66,7 @@ On Windows, Docker runs inside WSL2 (Ubuntu). Ports are published to `127.0.0.1`
 scans 1 ──< reports 1 ──< findings
 ```
 
-- **scans**: one upload, and also one job in the queue. Random UUID id, `project`, `root`, `status` (queued / processing / done / failed), `error`, `finding_count`, `attempts`, `created_at`, `started_at`, `finished_at`. A partial index on queued rows keeps the worker's claim query fast.
+- **scans**: one upload, and also one job in the queue. Random UUID id, `project`, `root`, `status` (queued / processing / done / failed), `error`, `finding_count`, `attempts`, `upload_fingerprint`, `idempotency_key`, `created_at`, `started_at`, `finished_at`. Partial unique indexes allow one live scan per upload fingerprint and one per idempotency key. A partial index on queued rows keeps the worker's claim query fast.
 - **reports**: one uploaded file, stored byte for byte (`content`, loaded lazily), with `filename`, `tool`, `sha256`, `size_bytes`. Unique per (scan, sha256).
 - **findings**: one alert in the common format, plus `fingerprint`. Unique per (scan, fingerprint), which is what makes re-processing safe. CHECK constraints repeat the model's rules: line ranges, required package fields, allowed values.
 

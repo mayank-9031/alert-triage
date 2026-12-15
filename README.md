@@ -84,7 +84,7 @@ curl -F project=lets-be-bad-guys \
      http://127.0.0.1:8000/api/v1/scans
 ```
 
-The answer is `202 Accepted` with the new scan's ID and status `queued`.
+The answer is `202 Accepted` with the new scan's ID and status `queued`. Sending the same upload again returns the existing scan (`200`, header `Idempotent-Replayed: true`); clients can also send an `Idempotency-Key` header.
 
 ### Run the worker
 
@@ -130,6 +130,7 @@ curl "http://127.0.0.1:8000/api/v1/scans/<scan-id>/findings?limit=20"  # the ale
 - [003: Database tables](docs/decisions/003-database-tables.md)
 - [004: The upload API](docs/decisions/004-upload-api.md)
 - [005: The background worker](docs/decisions/005-background-worker.md)
+- [006: Safe re-uploads](docs/decisions/006-safe-re-uploads.md)
 
 ## Supply-chain safety
 
@@ -145,7 +146,7 @@ This is a security tool, so its own dependencies are handled carefully:
 ## Progress log
 
 - **Week 1:** Picked the four scanners and the test data. Scripts to install pinned scanners, download practice apps and run scans. First finding: on two small practice apps, the scanners raised 35 code alerts, many of them duplicates or noise, while missing most of the bugs in the answer key. Package scanners Trivy and Grype reported the same 24 bugs under different ID systems (CVE vs GHSA). Decision 001 written.
-- **Week 2:** A common `Finding` format and converters for all four scanners. Bug families fix tools disagreeing on CWE numbers, and alias IDs connect Trivy's CVEs to Grype's GHSA IDs: 49 package alerts turn out to be 24 different bugs. Decision 002 written. Postgres and Redis in Docker; tables `scans`, `reports` and `findings` with Alembic migrations (Decision 003); an upload API that validates reports, stores them and answers `202` with a scan ID (Decision 004). Project hygiene: Ruff, pre-commit hooks, GitHub Actions CI with a real Postgres, Dependabot with a 14-day cooldown. A background worker that uses Postgres itself as the job queue (`FOR UPDATE SKIP LOCKED`) turns uploads into findings, plus a paged findings endpoint (Decision 005).
+- **Week 2:** A common `Finding` format and converters for all four scanners. Bug families fix tools disagreeing on CWE numbers, and alias IDs connect Trivy's CVEs to Grype's GHSA IDs: 49 package alerts turn out to be 24 different bugs. Decision 002 written. Postgres and Redis in Docker; tables `scans`, `reports` and `findings` with Alembic migrations (Decision 003); an upload API that validates reports, stores them and answers `202` with a scan ID (Decision 004). Project hygiene: Ruff, pre-commit hooks, GitHub Actions CI with a real Postgres, Dependabot with a 14-day cooldown. A background worker that uses Postgres itself as the job queue (`FOR UPDATE SKIP LOCKED`) turns uploads into findings, plus a paged findings endpoint (Decision 005). Repeat uploads return the existing scan via an upload fingerprint and an optional `Idempotency-Key`, with a unique index settling races (Decision 006).
 
 ## License
 
