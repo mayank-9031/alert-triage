@@ -64,6 +64,7 @@ select = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-# Tests use assert on purpose, and build throw-away database names into SQL.
-"tests/**" = ["S101", "S608"]
+# Tests use assert on purpose, build throw-away database names into SQL, and
+# shuffle inputs with a seeded random generator.
+"tests/**" = ["S101", "S608", "S311"]  # S311: test shuffles are not security code
 "migrations/**" = ["E501"]

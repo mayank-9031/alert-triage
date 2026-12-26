@@ -15,6 +15,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+from alert_triage.dedup import find_issues
 from alert_triage.findings import Finding, Kind
 from alert_triage.parsers import UnknownReportError, parse_report
 
@@ -54,6 +55,16 @@ def show(findings: list[Finding]) -> None:
             for f in packages
         }
         print(f"\nPACKAGES: {len(packages)} alerts, {len(unique)} different bugs (aliases merged)")
+
+    issues = find_issues(findings)
+    print(f"\nISSUES: {len(findings)} findings merged into {len(issues)} issues")
+    merged = [i for i in issues if i.kind is Kind.CODE and len(i.members) > 1]
+    for issue in merged:
+        where = f"{issue.file_path}:{issue.start_line}-{issue.end_line}"
+        print(
+            f"  {where[-40:]:40} {issue.family:22} "
+            f"{len(issue.members)} findings from {', '.join(issue.tools)}"
+        )
 
 
 def main() -> None:

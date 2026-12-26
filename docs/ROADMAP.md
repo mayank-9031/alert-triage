@@ -2,8 +2,8 @@
 
 What this project is, what is done, and exactly what comes next. Keep this file up to date at the end of every step.
 
-- **Status date:** 2026-12-13
-- **Current position:** Week 2 done. Next: **Week 3: merging duplicates.**
+- **Status date:** 2026-12-22
+- **Current position:** Week 3, step 1 (merging logic) done. Next: **Week 3, step 2: store issues.**
 
 ## The goal
 
@@ -35,7 +35,7 @@ Every stage is measured against labeled data. The headline metric is the **false
 |---|---|---|
 | 1 | Explore scanners and test data; Decision 001 | ✅ Done |
 | 2 | Collect reports: common format, database, upload API, worker, safe re-uploads | ✅ Done |
-| 3 | Merge duplicates | ⏭️ Next |
+| 3 | Merge duplicates | 🔄 In progress |
 | 4 | LLM connection layer (router) | Planned |
 | 5 | LLM checks + ranking | Planned |
 | 6 | Evaluation; **first version (v0.1)** | Planned |
@@ -93,6 +93,14 @@ Built as specified below, with one change: **Postgres is the queue** instead of 
 **Done when:** all tests pass, CI is green, Decision 005 is written, the README shows how to start the worker, and a real upload of `scan-reports/lets-be-bad-guys/*.json` ends with `status: done` and `finding_count` filled.
 
 ## Next step in detail: Week 3, merging duplicates
+
+| Step | What | Status |
+|---|---|---|
+| 1 | Merging logic in `src/alert_triage/dedup.py`: blocking, line-gap rule, wide-finding guard, union-find; CLI shows issues | ✅ |
+| 2 | Tables `issues` + `issue_members` (migration 0004); worker merges after saving findings; `GET /api/v1/scans/{id}/issues` | ⏭️ Next |
+| 3 | Answer key (~400 labeled findings), measurement vs exact matching, Decision 007, README results | Planned |
+
+Rules added while implementing Decision 001 (to be recorded in Decision 007). Every merge is checked **group against group**, not just pair by pair, so a chain of acceptable pairs can't sneak in a bad merge: the same tool and rule at different lines are never merged; a code issue's precise findings must fit within 8 lines; package findings match only on one-to-one IDs (CVE, GHSA, ...), never on bulk advisories (RHSA, DSA, USN, ...); two different CVEs never merge; one tool reporting two IDs is two bugs unless its own entry links them as aliases. Wide findings with no precise neighbour merge only with near-identical spans.
 
 **Goal:** turn a scan's findings into **issues**: one issue per real problem, even when several tools (or several rules) reported it. Follow [Decision 001](decisions/001-when-are-two-alerts-the-same.md) exactly.
 

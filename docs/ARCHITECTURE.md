@@ -46,6 +46,7 @@ On Windows, Docker runs inside WSL2 (Ubuntu). Ports are published to `127.0.0.1`
 | `src/alert_triage/families.py` | CWE → bug family table and per-rule overrides (Bandit's `exec`/`eval` → `code_injection`) |
 | `src/alert_triage/parsers/` | One converter per scanner (`bandit.py`, `semgrep.py`, `trivy.py`, `grype.py`); `detect_tool()` recognises a report by its shape; `parse_report()` |
 | `src/alert_triage/__main__.py` | CLI: `show` (convert a folder of reports) and `worker` (`--once` to stop when the queue is empty) |
+| `src/alert_triage/dedup.py` | Merges duplicate findings into issues (Decision 001): blocking, line-gap rule, wide-finding guard, union-find, issue summaries |
 | `src/alert_triage/worker.py` | Background worker: claims queued scans, converts reports, saves findings atomically, recovers stale scans |
 | `src/alert_triage/config.py` | Settings from environment / `.env` (passwords as `SecretStr`) |
 | `src/alert_triage/db/models.py` | SQLAlchemy tables `scans`, `reports`, `findings`, with CHECK and UNIQUE constraints; `FindingRow.from_finding()` / `.to_finding()` |
